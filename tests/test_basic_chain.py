@@ -35,6 +35,30 @@ class BasicChainTest(unittest.TestCase):
             self.assertEqual(runtime.get("X%"), 8)
             self.assertEqual(runtime.location(), (None, 0))
 
+    def test_chain_without_line_starts_at_first_line_and_resets_data(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "first.bas").write_text(
+                '10 READ A%\n'
+                '20 CHAIN "second"\n'
+                '30 X%=1%\n'
+                '40 END\n'
+                '50 DATA 5\n',
+                encoding="utf-8",
+            )
+            (root / "second.bas").write_text(
+                "10 READ B%:END\n"
+                "20 DATA 9\n",
+                encoding="utf-8",
+            )
+            runtime = BasicRuntime()
+            runtime.base_dir = root
+            runtime.load((root / "first.bas").read_text(encoding="utf-8"))
+            runtime.run()
+            self.assertEqual(runtime.get("A%"), 5)
+            self.assertEqual(runtime.get("B%"), 9)
+            self.assertEqual(runtime.get("X%"), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

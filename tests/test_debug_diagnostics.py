@@ -1,9 +1,10 @@
 import json
+import io
 import tempfile
 import unittest
 from pathlib import Path
 
-from interpreter.basic import BasicRuntime
+from interpreter.basic import BasicRuntime, debug_cli
 
 
 class DebugDiagnosticsTest(unittest.TestCase):
@@ -40,6 +41,28 @@ class DebugDiagnosticsTest(unittest.TestCase):
             runtime.write_state(state)
             snapshot = json.loads(state.read_text(encoding="utf-8"))
             self.assertIn("last_detail", snapshot["errors"])
+
+    def test_debugger_uses_source_directory_and_supplied_streams(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source_dir = Path(directory) / "source"
+            source_dir.mkdir()
+            source = source_dir / "program.bas"
+            source.write_text(
+                '10 OPEN "KB:" FOR INPUT AS FILE 1%\n'
+                "20 INPUT #1%, VALUE$\n"
+                '30 OPEN "result.txt" FOR OUTPUT AS FILE 2%\n'
+                "40 PRINT #2%, VALUE$\n"
+                "50 CLOSE 2%:END\n",
+                encoding="utf-8",
+            )
+            stdin = io.StringIO("CONTINUE\nkeyboard input\nQUIT\n")
+            stdout = io.StringIO()
+            debug_cli(str(source), stdin=stdin, stdout=stdout,
+                      stderr=io.StringIO())
+            self.assertEqual(
+                (source_dir / "result.txt").read_text(encoding="utf-8"),
+                "keyboard input\n",
+            )
 
 
 if __name__ == "__main__":

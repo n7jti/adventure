@@ -50,7 +50,7 @@ class Adventure350Test(unittest.TestCase):
             )
             output = result.stdout + result.stderr
             self.assertEqual(result.returncode, 0, output[-4000:])
-            self.assertRegex(output, r"350\s+out of\s+350|350/350")
+            self.assertRegex(output, r"350\s+out of\s+(?:a possible\s+)?350|350/350")
             self.assertRegex(
                 output,
                 r"(grandmaster|congratulations|adventure is over|well done)",
