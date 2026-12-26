@@ -64,13 +64,13 @@ def split_statements(text: str) -> list[str]:
     text are never syntax.  This is why REM is recognized before scanning.
     """
 
-    if re.match(r"\s*(?:REM\b|')", text, re.I):
+    if re.match(r"\s*(?:REM\b|['!])", text, re.I):
         return [text.strip()]
     parts, start, quoted = [], 0, False
     for i, char in enumerate(text):
         if char == '"':
             quoted = not quoted
-        elif char == ":" and not quoted:
+        elif char in ":\\&" and not quoted:
             parts.append(text[start:i].strip())
             start = i + 1
     if quoted:
@@ -122,12 +122,12 @@ def lex(text: str) -> list[Token]:
             tokens.append(Token("STRING", text[i + 1:j]))
             i = j + 1
             continue
-        number = re.match(r"(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?", text[i:])
+        number = re.match(r"(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?%?", text[i:])
         if number:
             tokens.append(Token("NUMBER", number.group(0)))
             i += len(number.group(0))
             continue
-        ident = re.match(r"[A-Za-z][A-Za-z0-9]*\$?", text[i:])
+        ident = re.match(r"[A-Za-z][A-Za-z0-9.]*(?:[$%]{1,2})?", text[i:])
         if ident:
             tokens.append(Token("IDENT", ident.group(0).upper()))
             i += len(ident.group(0))

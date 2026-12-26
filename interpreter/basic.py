@@ -7,10 +7,17 @@ classic BASIC listings while keeping the runtime independent of any one game.
 from __future__ import annotations
 
 import argparse
+import io
+import json
 import math
+import os
+import pickle
 import random
 import re
 import sys
+import datetime
+from collections import deque
+from pathlib import Path
 from typing import Callable, TextIO
 
 try:
@@ -43,6 +50,20 @@ def read_stream(stream: TextIO, prompt: str, output: TextIO) -> str:
     if line == "":
         raise EOFError
     return line.rstrip("\r\n")
+
+
+def split_if_else(action: str) -> tuple[str, str]:
+    depth = 0
+    for match in re.finditer(r'"[^"]*"|\bIF\b|\bELSE\b', action, re.I):
+        word = match.group().upper()
+        if word == "IF":
+            depth += 1
+        elif word == "ELSE":
+            if depth:
+                depth -= 1
+            else:
+                return action[:match.start()], action[match.end():]
+    return action, ""
 
 
 class ExpressionParser:
@@ -87,10 +108,12 @@ class ExpressionParser:
         token = self.take()
         if token.value in ("+", "-"):
             value = self.parse(7)
-            return value if token.value == "+" else -self.runtime.number(value)
+            return value if token.value == "+" else -value
         if token.value == "NOT":
             return ~int(self.runtime.number(self.parse(7)))
         if token.kind == "NUMBER":
+            if token.value.endswith("%"):
+                return int(token.value[:-1])
             return float(token.value)
         if token.kind == "STRING":
             return token.value
@@ -109,10 +132,13 @@ class ExpressionParser:
                             break
                         self.take(",")
                 self.take(")")
-                key = self.runtime.canon(token.value)
+                key = self.runtime.canon(token.value).rstrip("%$")
                 if key in self.runtime.array_dims:
                     return self.runtime.get_array(token.value, args)
                 return self.runtime.call(token.value, args)
+            key = self.runtime.canon(token.value).rstrip("%$")
+            if key in self.runtime.function_programs:
+                return self.runtime.call(token.value, [])
             return self.runtime.get(token.value)
         raise SyntaxError("unexpected token %s" % token.value)
 
@@ -120,11 +146,14 @@ class ExpressionParser:
         if op == "+":
             return left + right
         if op == "-":
-            return self.runtime.number(left) - self.runtime.number(right)
+            return left - right
         if op == "*":
-            return self.runtime.number(left) * self.runtime.number(right)
+            return left * right
         if op == "/":
-            return self.runtime.number(left) / self.runtime.number(right)
+            a, b = self.runtime.number(left), self.runtime.number(right)
+            if isinstance(left, int) and isinstance(right, int):
+                return int(a / b)
+            return a / b
         if op == "^":
             return self.runtime.number(left) ** self.runtime.number(right)
         if op in ("AND", "OR"):
@@ -143,13 +172,34 @@ class BasicRuntime:
                  stdin: TextIO | None = None, stdout: TextIO | None = None):
         stdout = stdout or sys.stdout
         stdin = stdin or sys.stdin
+        self.stdin = stdin
+        self.stdout = stdout
         self.output = output or (lambda text: write_stream(stdout, text))
         self.input = input_func or (lambda prompt: read_stream(stdin, prompt, stdout))
         self.rng = random.Random()
+        self.base_dir = Path.cwd()
+        self.source_name: str | None = None
+        self.clock_seconds: int | None = None
+        self.clock_date: datetime.date | None = None
+        self.fixed_seed: int | None = None
+        self.files: dict[int, TextIO] = {}
+        self.file_names: dict[int, str] = {}
+        self.file_modes: dict[int, str] = {}
+        self.file_schemas: dict[int, list[str]] = {}
+        self.file_snapshots: dict[int, dict[str, object]] = {}
+        self.file_snapshot_overrides: dict[int, dict[str, object]] = {}
+        self.record_fields: dict[int, list[tuple[int, str]]] = {}
+        self.record_buffers: dict[int, bytearray] = {}
+        self.record_widths: dict[int, int] = {}
+        self.shared_state: dict[str, object] = {}
         self.program: dict[int, list[str]] = {}
         self.lines: list[int] = []
         self.data: list[object] = []
         self.breakpoints: set[int] = set()
+        self.trace_sink = None
+        self.trace_events = deque(maxlen=2000)
+        self.trace_enabled = False
+        self.trace_sequence = 0
         self._reset_execution_state()
 
     def _reset_execution_state(self):
@@ -157,7 +207,8 @@ class BasicRuntime:
         self.arrays: dict[str, dict[tuple[int, ...], object]] = {}
         self.array_dims: dict[str, tuple[int, ...]] = {}
         self.data_pos = 0
-        self.functions: dict[str, tuple[str, str]] = {}
+        self.functions: dict[str, tuple[list[str], str]] = {}
+        self.function_programs: dict[str, tuple[list[str], dict[int, list[str]]]] = {}
         self.last_random = 0.5
         self.print_column = 0
         self.pending_print_column: int | None = None
@@ -171,10 +222,106 @@ class BasicRuntime:
         self.current_index = 0
         self.paused = False
         self.pause_reason = ""
+        self.err = 0
+        self.erl = 0
+        self.error_handler: int | None = None
+        self.error_resume: tuple[int, int] | None = None
+        self.last_error_detail = ""
+        self.chain_active = False
+        self.chain_generation = 0
+        self.in_function = False
+        self.function_jump: int | None = None
+        self.jump_generation = 0
+
+    def enable_trace(self, sink=None, limit: int = 2000) -> None:
+        if isinstance(sink, int) and limit == 2000:
+            limit, sink = sink, None
+        self.trace_sink = sink
+        self.trace_events = deque(maxlen=max(1, int(limit)))
+        self.trace_enabled = True
+        self.trace_sequence = 0
+
+    def disable_trace(self) -> None:
+        self.trace_enabled = False
+        self.trace_sink = None
+
+    def trace(self, event: str, **details) -> None:
+        if not self.trace_enabled:
+            return
+        record = {
+            "sequence": self.trace_sequence,
+            "event": event,
+            "line": self.location()[0],
+            "statement": self.current_index,
+        }
+        record.update(details)
+        self.trace_sequence += 1
+        self.trace_events.append(record)
+        if self.trace_sink is not None:
+            self.trace_sink.write(json.dumps(record, sort_keys=True) + "\n")
+            self.trace_sink.flush()
+
+    @staticmethod
+    def _json_value(value):
+        if isinstance(value, dict):
+            return {str(key): BasicRuntime._json_value(item)
+                    for key, item in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [BasicRuntime._json_value(item) for item in value]
+        if isinstance(value, (str, int, float, bool)) or value is None:
+            return value
+        return repr(value)
+
+    def state_snapshot(self) -> dict:
+        line, statement = self.location()
+        return {
+            "location": {
+                "line": line,
+                "statement": statement,
+                "source": self.source_name,
+                "source_lines": [self.lines[0], self.lines[-1]] if self.lines else [],
+            },
+            "variables": self._json_value(self.vars),
+            "arrays": self._json_value(self.arrays),
+            "array_dimensions": self._json_value(self.array_dims),
+            "stacks": {
+                "gosub": self._json_value(self.return_stack),
+                "for": self._json_value(self.for_stack),
+            },
+            "errors": {
+                "err": self.err,
+                "erl": self.erl,
+                "handler": self.error_handler,
+                "resume": self._json_value(self.error_resume),
+                "last_detail": self.last_error_detail,
+            },
+            "execution": {
+                "paused": self.paused,
+                "stopped": self.stopped,
+                "in_function": self.in_function,
+                "chain_generation": self.chain_generation,
+                "jump_generation": self.jump_generation,
+            },
+            "files": {
+                str(channel): {
+                    "name": self.file_names.get(channel),
+                    "mode": self.file_modes.get(channel),
+                    "schema": self.file_schemas.get(channel, []),
+                    "snapshot_loaded": channel in self.file_snapshots,
+                }
+                for channel in sorted(self.files)
+            },
+            "recent_trace": list(self.trace_events),
+        }
+
+    def write_state(self, path) -> None:
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(self.state_snapshot(), handle, indent=2, sort_keys=True)
+            handle.write("\n")
 
     @staticmethod
     def canon(name: str) -> str:
-        return name.upper()[:2]
+        return name.strip().upper()
 
     @staticmethod
     def number(value) -> float:
@@ -183,15 +330,30 @@ class BasicRuntime:
         return float(value)
 
     def get(self, name: str):
+        if name.upper() == "RND":
+            self.last_random = self.rng.random()
+            return self.last_random
+        if name.upper() == "ERR":
+            return float(self.err)
+        if name.upper() == "ERL":
+            return float(self.erl)
         key = self.canon(name)
+        if key not in self.vars and len(key) <= 2:
+            matches = [candidate for candidate in self.vars if candidate.startswith(key)]
+            if len(matches) == 1:
+                return self.vars[matches[0]]
         if key not in self.vars:
-            self.vars[key] = "" if name.endswith("$") else 0.0
+            self.vars[key] = "" if name.endswith("$") else (0 if name.endswith("%") else 0.0)
         return self.vars[key]
 
     def set(self, name: str, value):
+        if name.upper() in ("ERR", "ERL"):
+            raise NameError("read-only system variable: %s" % name)
         key = self.canon(name)
         if name.endswith("$"):
             self.vars[key] = str(value)
+        elif name.endswith("%"):
+            self.vars[key] = int(self.number(value))
         else:
             self.vars[key] = self.number(value)
 
@@ -207,17 +369,23 @@ class BasicRuntime:
             if not math.isfinite(numeric_index) or not numeric_index.is_integer():
                 raise IndexError("array index must be an integer")
             coords.append(int(numeric_index))
-        if any(index < 0 or index >= size
-               for index, size in zip(coords, self.array_dims[key])):
-            raise IndexError("array index out of range")
+        for position, (index, size) in enumerate(zip(coords, self.array_dims[key])):
+            if index < 0 and len(coords) == 1:
+                coords[position] = 0
+                index = 0
+            if index < 0:
+                raise IndexError("array index out of range")
+            if index >= size and len(coords) == 1:
+                self.array_dims[key] = (index + 1,)
         return tuple(coords)
 
     def get_array(self, name: str, indexes: list):
         coords = self.array_indexes(name, indexes)
-        return self.arrays[self.canon(name)].get(coords, "" if name.endswith("$") else 0.0)
+        value = self.arrays[self.canon(name)].get(coords, "" if name.endswith("$") else 0.0)
+        return int(self.number(value)) if name.endswith("%") else value
 
     def array_target(self, name: str):
-        array = re.fullmatch(r"([A-Za-z][A-Za-z0-9]*\$?)\s*\((.*)\)", name.strip())
+        array = re.fullmatch(r"([A-Za-z][A-Za-z0-9]*[%$]?)\s*\((.*)\)", name.strip())
         if not array:
             return None
         variable, indexes = array.groups()
@@ -232,17 +400,85 @@ class BasicRuntime:
         return value
 
     def call(self, name: str, args: list):
-        name = name.upper()
-        if name in self.functions:
-            variable, formula = self.functions[name]
-            old = self.get(variable)
-            self.set(variable, args[0])
+        return_name = name
+        name = name.upper().rstrip("%$")
+        if name == "FNYESX":
+            while True:
+                self.call("FNGETIN", [])
+                answer = str(self.get("WD1$")).strip().upper()
+                if answer.startswith("Y"):
+                    return -1
+                if answer.startswith("N"):
+                    return 0
+                self.output("Please answer the question.\n")
+        function_name = next(
+            (key for key in self.function_programs if key.rstrip("%$") == name),
+            None)
+        if function_name is not None:
+            variables, program = self.function_programs[function_name]
+            self.trace("function_enter", name=function_name, arguments=self._json_value(args))
+            old_program, old_lines = self.program, self.lines
+            old_pc, old_index = self.pc, self.current_index
+            old_return, old_for = self.return_stack, self.for_stack
+            old_in_function = self.in_function
+            old_stopped = self.stopped
+            old_function_jump = self.function_jump
+            old_jump_generation = self.jump_generation
+            old_chain_generation = self.chain_generation
+            old_values = [self.get(variable) for variable in variables]
+            for variable, value in zip(variables, args):
+                self.set(variable, value)
+            self.program = program
+            self.lines = sorted(program)
+            self.pc = 0
+            self.current_index = 0
+            self.return_stack = []
+            self.for_stack = []
+            self.in_function = True
+            self.function_jump = None
+            function_jump = None
+            chain_happened = False
+            try:
+                self.run(reset=False, ignore_breakpoint=True)
+                function_jump = self.function_jump
+                chain_happened = self.chain_generation != old_chain_generation
+                return self.get(return_name)
+            finally:
+                self.trace("function_exit", name=function_name,
+                           chained=chain_happened)
+                if not chain_happened:
+                    for variable, value in zip(variables, old_values):
+                        self.set(variable, value)
+                    self.program, self.lines = old_program, old_lines
+                    self.pc, self.current_index = old_pc, old_index
+                    self.return_stack, self.for_stack = old_return, old_for
+                    self.in_function = old_in_function
+                    self.stopped = old_stopped
+                    self.function_jump = old_function_jump
+                    self.jump_generation = old_jump_generation
+                    if function_jump is not None and function_jump in old_program:
+                        self.program, self.lines = old_program, old_lines
+                        self.pc = old_lines.index(function_jump)
+                        self.current_index = 0
+                        self.returning = True
+                else:
+                    self.chain_active = False
+                    self.in_function = old_in_function
+        formula_name = next(
+            (key for key in self.functions if key.rstrip("%$") == name), None)
+        if formula_name is not None:
+            variables, formula = self.functions[formula_name]
+            old = [self.get(variable) for variable in variables]
+            for variable, value in zip(variables, args):
+                self.set(variable, value)
             try:
                 return self.eval(formula)
             finally:
-                self.set(variable, old)
+                for variable, value in zip(variables, old):
+                    self.set(variable, value)
         one = lambda f: f(self.number(args[0]))
         if name == "ABS": return one(abs)
+        if name == "MOD": return self.number(args[0]) % self.number(args[1])
         if name == "ATN": return one(math.atan)
         if name == "COS": return one(math.cos)
         if name == "EXP": return one(math.exp)
@@ -253,13 +489,45 @@ class BasicRuntime:
         if name == "SQR": return one(math.sqrt)
         if name == "TAN": return one(math.tan)
         if name == "ASC": return ord(str(args[0])[0])
-        if name == "CHR$": return chr(int(self.number(args[0])))
+        if name == "CHR": return chr(int(self.number(args[0])))
         if name == "LEN": return len(str(args[0]))
-        if name == "LEFT$": return str(args[0])[:int(self.number(args[1]))]
-        if name == "RIGHT$": return str(args[0])[-int(self.number(args[1])):]
-        if name == "MID$": return str(args[0])[int(self.number(args[1])) - 1:int(self.number(args[1])) - 1 + (int(self.number(args[2])) if len(args) > 2 else 32767)]
-        if name == "STR$": return str(self.number(args[0])).replace(".0", "")
-        if name == "VAL": return self.number(args[0])
+        if name == "LEFT": return str(args[0])[:int(self.number(args[1]))]
+        if name == "RIGHT":
+            position = int(self.number(args[1]))
+            if return_name.upper() == "RIGHT$":
+                return str(args[0])[-position:] if position > 0 else ""
+            return str(args[0])[max(0, position - 1):]
+        if name == "MID": return str(args[0])[int(self.number(args[1])) - 1:int(self.number(args[1])) - 1 + (int(self.number(args[2])) if len(args) > 2 else 32767)]
+        if name == "INSTR":
+            start = int(self.number(args[0])) - 1 if len(args) > 2 else 0
+            haystack, needle = (str(args[1]), str(args[2])) if len(args) > 2 else (str(args[0]), str(args[1]))
+            position = haystack.find(needle, start)
+            return position + 1 if position >= 0 else 0
+        if name == "ASCII": return ord(str(args[0])[0]) if str(args[0]) else 0
+        if name == "STRING": return str(args[1]) * int(self.number(args[0]))
+        if name == "SPACE": return " " * int(self.number(args[0]))
+        if name == "CVT":
+            value = str(args[0])
+            options = int(self.number(args[1])) if len(args) > 1 else 0
+            if options & 8:
+                value = value.lstrip(" \t")
+            if options & 16:
+                value = re.sub(r"[ \t]+", " ", value)
+            if options & 32:
+                value = value.upper()
+            if options & 128:
+                value = value.rstrip(" \t")
+            return value
+        if name == "STR": return str(self.number(args[0])).replace(".0", "")
+        if name == "VAL":
+            value = str(args[0]).strip()
+            try:
+                return self.number(value)
+            except ValueError:
+                match = re.search(r"([+-]?\d+(?:\.\d+)?)\s*$", value)
+                if match:
+                    return float(match.group(1))
+                raise
         if name == "RND":
             value = self.number(args[0])
             if value < 0:
@@ -274,34 +542,112 @@ class BasicRuntime:
             return " " * max(0, int(self.number(args[0])) - column)
         if name == "SPC":
             return " " * max(0, int(self.number(args[0])))
-        return self.get_array(name, args)
+        if name == "DATE":
+            return (self.clock_date or datetime.date.today()).strftime("%d-%b-%y")
+        if name == "TIME":
+            if self.clock_seconds is not None:
+                return self.clock_seconds
+            now = datetime.datetime.now()
+            return now.hour * 3600 + now.minute * 60 + now.second
+        return self.get_array(return_name, args)
 
-    def load(self, text: str):
+    def load(self, text: str, preserve_state: bool = False):
         """Load numbered source for a fresh execution, preserving configuration.
 
         DATA is collected while loading because READ follows DATA statements
         in source order, not execution order.  The DATA cursor itself is reset
         here; a later RESTORE changes only that cursor.
         """
-        self._reset_execution_state()
+        if not preserve_state:
+            self._reset_execution_state()
         self.program.clear()
         self.data.clear()
+        logical_lines: list[str] = []
+        current = ""
         for raw in text.replace("\r\n", "\n").replace("\r", "\n").splitlines():
+            raw = raw.replace("\x00", " ")
             line = raw.strip()
             if not line:
                 continue
-            match = re.match(r"(\d+)\s*(.*)", line)
+            match = re.match(r"^(\d+)\s*(.*)", raw)
+            if match:
+                if current:
+                    logical_lines.append(current)
+                current = match.group(1) + " " + match.group(2).strip()
+            elif current:
+                current += " " + line
+            elif line.startswith(("!", "REM")):
+                continue
+            else:
+                raise SyntaxError("missing line number: %s" % raw)
+        if current:
+            logical_lines.append(current)
+        for raw in logical_lines:
+            match = re.match(r"(\d+)\s*(.*)", raw)
             if not match:
                 raise SyntaxError("missing line number: %s" % raw)
             number, body = int(match.group(1)), match.group(2)
             if body.startswith("'"):
                 body = "REM " + body[1:]
+            body = re.sub(r"\\", ":", body)
             self.program[number] = split_statements(body)
         self.lines = sorted(self.program)
+        self.compile_functions()
+        for number in self.lines:
+            for statement in self.program[number]:
+                if statement.upper().startswith("DIM #"):
+                    self.execute(statement, number, 0)
         for number in self.lines:
             for statement in self.program[number]:
                 if statement.upper().startswith("DATA"):
                     self.data.extend(self.parse_data(statement[4:]))
+
+    def compile_functions(self) -> None:
+        self.function_programs.clear()
+        self.functions.clear()
+        active = None
+        body: dict[int, list[str]] = {}
+        variables: list[str] = []
+        for number in self.lines:
+            statements = self.program[number]
+            for position, statement in enumerate(statements):
+                match = re.match(
+                    r"DEF\s+(FN[A-Z][A-Z0-9.]*)[%$]?"
+                    r"(?:\(\s*([^)]*)\s*\))?\s*(?:=\s*(.*))?$",
+                    statement.strip(), re.I)
+                if match:
+                    name, arguments, formula = match.groups()
+                    key = name.upper()
+                    variables = [item.strip() for item in split_csv(arguments or "")]
+                    if formula:
+                        self.functions[key] = (variables, formula)
+                        active = None
+                    else:
+                        active = key
+                        body = {}
+                    remainder = statements[position + 1:]
+                    if remainder and active:
+                        end = next((offset for offset, item in enumerate(remainder)
+                                    if item.strip().upper().startswith("FNEND")), None)
+                        if end is None:
+                            body[number] = remainder
+                        else:
+                            if end:
+                                body[number] = remainder[:end]
+                            self.function_programs[active] = (variables, body)
+                            active = None
+                            body = {}
+                    break
+                if active:
+                    if statement.strip().upper().startswith("FNEND"):
+                        body.setdefault(number, []).append("FNEND")
+                        self.function_programs[active] = (variables, body)
+                        active = None
+                        body = {}
+                    else:
+                        body.setdefault(number, []).append(statement)
+        if active:
+            self.function_programs[active] = (variables, body)
 
     def parse_data(self, text: str) -> list[object]:
         values = []
@@ -320,7 +666,9 @@ class BasicRuntime:
     def jump(self, line: int):
         if line not in self.program:
             raise RuntimeError("undefined line %d" % line)
+        self.trace("jump", target=line)
         self.pc = self.lines.index(line)
+        self.jump_generation += 1
 
     def run(self, reset: bool = True, max_steps: int | None = None,
             ignore_breakpoint: bool = False):
@@ -356,9 +704,25 @@ class BasicRuntime:
             while index < len(statements) and not self.stopped:
                 self.current_index = index
                 old_pc = self.pc
+                old_jump_generation = self.jump_generation
+                self.trace("execute", source_line=line, statement_text=statements[index])
                 try:
                     self.execute(statements[index], line, index)
                 except Exception as error:
+                    self.last_error_detail = "line %d: %s: %s" % (
+                        line, statements[index], error)
+                    self.trace("error", error=repr(error), detail=self.last_error_detail)
+                    if (self.error_handler is not None
+                            and self.error_handler in self.program):
+                        self.err = 5 if isinstance(error, FileNotFoundError) else 10
+                        self.erl = line
+                        self.error_resume = (old_pc, index + 1)
+                        self.trace("error_handler", target=self.error_handler,
+                                   err=self.err, erl=self.erl)
+                        self.jump(self.error_handler)
+                        self.current_index = 0
+                        jumped = True
+                        break
                     raise RuntimeError(
                         "line %d: %s: %s" % (line, statements[index], error)
                     ) from error
@@ -367,13 +731,13 @@ class BasicRuntime:
                     jumped = True
                     break
                 if self.resume_index is not None:
-                    if self.pc != old_pc:
+                    if self.pc != old_pc or self.jump_generation != old_jump_generation:
                         jumped = True
                         break
                     index = self.resume_index
                     self.resume_index = None
                     continue
-                if self.pc != old_pc:
+                if self.pc != old_pc or self.jump_generation != old_jump_generation:
                     self.current_index = 0
                     jumped = True
                     break
@@ -444,7 +808,7 @@ class BasicRuntime:
             return "DATA(%d) = %r" % (position, value)
 
         array_match = re.fullmatch(
-            r"([A-Za-z][A-Za-z0-9]*\$?)\s*\((.*)\)", target)
+            r"([A-Za-z][A-Za-z0-9]*[%$]?)\s*\((.*)\)", target)
         if array_match:
             name, index_text = array_match.groups()
             key = self.canon(name)
@@ -475,6 +839,164 @@ class BasicRuntime:
                                       value, ":".join(self.program[value]))
                         for value in selected)
 
+    def resolve_path(self, name: str) -> Path:
+        name = name.strip().strip('"')
+        name = re.sub(r"^[A-Za-z]+:", "", name)
+        name = re.sub(r"<\d+>$", "", name)
+        original = Path(name)
+        path = original if original.is_absolute() else self.base_dir / original
+        if not path.exists() and not original.is_absolute():
+            folded = path.name.casefold()
+            matches = [item for item in path.parent.iterdir()
+                       if item.name.casefold() == folded]
+            if matches:
+                return matches[0]
+        return path
+
+    def open_file(self, channel: int, name: str, mode: str) -> None:
+        self.close_file(channel)
+        name = name.strip().strip('"')
+        # BASIC-PLUS uses a trailing <n> on sequential files to request a
+        # record allocation size; it is not part of the host filename.
+        name = re.sub(r"<\s*\d+\s*>$", "", name)
+        if name.upper().startswith("KB:"):
+            self.files[channel] = self.stdin if "r" in mode else self.stdout
+            self.file_names[channel] = name
+            self.file_modes[channel] = mode
+            return
+        path = self.resolve_path(name)
+        snapshot = Path(str(path) + ".pkl")
+        if "r" in mode and not path.exists() and snapshot.exists():
+            path.touch()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.files[channel] = open(path, mode, encoding="utf-8", newline="")
+        self.file_names[channel] = str(path)
+        self.file_modes[channel] = mode
+        self.trace("open", channel=channel, name=str(path), mode=mode)
+        if "r" in mode and snapshot.exists():
+            with open(snapshot, "rb") as handle:
+                self.file_snapshots[channel] = pickle.load(handle)
+            self.restore_file_arrays(channel)
+        if "r" in mode:
+            try:
+                self.record_buffers[channel] = bytearray(path.read_bytes())
+            except OSError:
+                self.record_buffers[channel] = bytearray()
+            if not self.record_buffers[channel] and channel in self.file_snapshots:
+                self.record_buffers[channel] = bytearray(
+                    pickle.dumps(self.file_snapshots[channel], protocol=4)
+                )
+        else:
+            self.record_buffers[channel] = bytearray()
+
+    def close_file(self, channel: int) -> None:
+        stream = self.files.pop(channel, None)
+        name = self.file_names.pop(channel, None)
+        mode = self.file_modes.pop(channel, "")
+        if name:
+            self.trace("close", channel=channel, name=name, mode=mode)
+        if name and channel in self.file_schemas and (
+                "w" in mode or channel in self.file_snapshots):
+            if "w" in mode and channel in self.record_buffers:
+                with open(name, "wb") as handle:
+                    handle.write(self.record_buffers[channel])
+            snapshot = self.file_snapshot_overrides.pop(channel, None)
+            if snapshot is None:
+                snapshot = {
+                    key: self.arrays.get(self.canon(key), {})
+                    for key in self.file_schemas[channel]
+                }
+                snapshot["__dims__"] = {
+                    key: self.array_dims.get(self.canon(key), ())
+                    for key in self.file_schemas[channel]
+                }
+            with open(name + ".pkl", "wb") as handle:
+                pickle.dump(snapshot, handle)
+        if stream is not None and stream not in (
+                sys.stdin, sys.stdout, sys.stderr, self.stdin, self.stdout):
+            stream.close()
+        self.record_buffers.pop(channel, None)
+        self.record_widths.pop(channel, None)
+        self.file_snapshots.pop(channel, None)
+        self.record_fields.pop(channel, None)
+
+    def close_all_files(self) -> None:
+        for channel in list(self.files):
+            self.close_file(channel)
+
+    def restore_file_arrays(self, channel: int) -> None:
+        snapshot = self.file_snapshots.get(channel, {})
+        for name in self.file_schemas.get(channel, []):
+            key = self.canon(name)
+            if name in snapshot:
+                self.arrays[key] = snapshot[name]
+            if name in snapshot.get("__dims__", {}):
+                self.array_dims[key] = tuple(snapshot["__dims__"][name])
+
+    def file_stream(self, channel: int) -> TextIO:
+        if channel not in self.files:
+            raise IOError("file not open: %d" % channel)
+        return self.files[channel]
+
+    def input_file_values(self, channel: int, line_input: bool = False) -> list[str]:
+        line = self.file_stream(channel).readline()
+        if line == "":
+            raise EOFError("end of file")
+        line = line.rstrip("\r\n")
+        self.trace("input", channel=channel, line_input=line_input, value=line)
+        if line_input:
+            return [line]
+        return [item.strip() for item in line.split(",")]
+
+    def execute_modifier(self, text: str, line: int, index: int) -> bool:
+        if text.upper().startswith(("IF ", "IF\t", "UNLESS ")):
+            return False
+        match = re.match(r"^(.*)\s+(UNLESS|IF)\s+(.+)$", text, re.I)
+        if match and not re.search(r"\s+FOR\s+", match.group(3), re.I):
+            statement, modifier, condition = match.groups()
+            truth = self.number(self.eval(condition)) != 0
+            if modifier.upper() == "UNLESS":
+                truth = not truth
+            if truth:
+                self.execute(statement.strip(), line, index)
+            return True
+        nested = re.match(
+            r"^(.*?)\s+FOR\s+([A-Za-z][A-Za-z0-9]*[%$]?)\s*=\s*(.*?)"
+            r"\s+TO\s+(.*?)\s+FOR\s+(.+)$", text, re.I)
+        if nested:
+            statement, name, start, stop, inner = nested.groups()
+            current = self.number(self.eval(start))
+            finish = self.number(self.eval(stop))
+            while current <= finish:
+                self.set(name, current)
+                self.execute(statement.strip() + " FOR " + inner, line, index)
+                current += 1
+            return True
+        match = re.match(
+            r"^(.*?)\s+FOR\s+([A-Za-z][A-Za-z0-9]*[%$]?)\s*=\s*(.*?)"
+            r"\s+TO\s+(.*?)(?:\s+STEP\s+(.*))?$", text, re.I)
+        if match:
+            statement, name, start, stop, step = match.groups()
+            current = self.number(self.eval(start))
+            finish = self.number(self.eval(stop))
+            increment = self.number(self.eval(step)) if step else 1
+            while (current <= finish if increment >= 0 else current >= finish):
+                self.set(name, current)
+                self.execute(statement.strip(), line, index)
+                current += increment
+            return True
+        match = re.match(r"^(.*?)\s+UNTIL\s+(.+)$", text, re.I)
+        if match:
+            statement, condition = match.groups()
+            for _ in range(100000):
+                self.execute(statement.strip(), line, index)
+                if self.number(self.eval(condition)) != 0:
+                    break
+            else:
+                raise RuntimeError("UNTIL loop exceeded iteration limit")
+            return True
+        return False
+
     def execute(self, statement: str, line: int, index: int):
         """Execute one statement and update the explicit machine state.
 
@@ -484,22 +1006,192 @@ class BasicRuntime:
         """
         text = statement.strip()
         upper = text.upper()
-        if not text or upper.startswith("REM") or text.startswith("'"):
+        if not text or upper.startswith(("REM", "!")) or text.startswith("'"):
+            return
+        if self.execute_modifier(text, line, index):
+            return
+        if upper in ("EXTEND", "RANDOMIZE"):
+            if upper == "RANDOMIZE" and self.fixed_seed is None:
+                self.rng.seed()
+            return
+        match = re.match(r"ON\s+ERROR\s+GOTO\s+(\d+)", text, re.I)
+        if match:
+            self.error_handler = int(match.group(1))
+            return
+        if upper.startswith("RESUME"):
+            target = text[6:].strip()
+            if target:
+                self.jump(int(self.number(self.eval(target))))
+            elif self.error_resume is not None:
+                self.pc, self.resume_index = self.error_resume
+                self.returning = True
+            return
+        if upper.startswith("OPEN"):
+            match = re.match(
+                r'OPEN\s+(.+?)(?:\s+FOR\s+(INPUT|OUTPUT))?'
+                r'\s+AS\s+FILE\s+(\d+)%?', text, re.I)
+            if not match:
+                raise SyntaxError(text)
+            name, direction, channel = match.groups()
+            if not name.strip().startswith('"'):
+                name = str(self.eval(name))
+            self.open_file(int(channel), name, "r" if (direction or "INPUT").upper() == "INPUT" else "w")
+            return
+        if upper.startswith("CLOSE"):
+            for item in split_csv(text[5:].strip()):
+                self.close_file(int(self.number(self.eval(item))))
+            return
+        if upper.startswith("KILL"):
+            path = self.resolve_path(text[4:].strip())
+            for channel, name in list(self.file_names.items()):
+                if Path(name).resolve() == path.resolve():
+                    self.close_file(channel)
+            if path.exists():
+                path.unlink()
+            snapshot = Path(str(path) + ".pkl")
+            if snapshot.exists():
+                snapshot.unlink()
+            return
+        if re.match(r"^CHAIN(?:\s|$)", upper):
+            match = re.match(r"CHAIN\s+(\S+)(?:\s+(.+))?$", text, re.I)
+            if not match:
+                raise SyntaxError(text)
+            target, target_line = match.groups()
+            if target_line and re.match(r"^LIN%?\s+", target_line, re.I):
+                target_line = re.sub(r"^LIN%?\s+", "", target_line, count=1,
+                                     flags=re.I)
+            if not target.strip().startswith('"'):
+                target = str(self.eval(target))
+            path = self.resolve_path(target)
+            if path.suffix.lower() != ".bas":
+                path = path.with_suffix(".bas")
+            self.trace("chain", target=str(path), target_line=target_line,
+                       source=self.source_name)
+            self.source_name = str(path)
+            with open(path, encoding="utf-8", errors="replace") as handle:
+                self.load(handle.read(), preserve_state=True)
+            self.chain_active = True
+            self.chain_generation += 1
+            if target_line:
+                self.jump(int(self.number(self.eval(target_line))))
+            return
+        match = re.match(r"INPUT\s+(?:LINE\s+)?#\s*(\d+)%?\s*,\s*(.*)$", text, re.I)
+        if match:
+            channel, targets = int(match.group(1)), split_csv(match.group(2))
+            line_input = upper.startswith("INPUT LINE")
+            target_text = match.group(2).strip()
+            if target_text.startswith('"'):
+                end = target_text.find('"', 1)
+                if end < 0:
+                    raise SyntaxError("unterminated INPUT prompt")
+                target_text = target_text[end + 1:].lstrip(" ;,")
+                targets = split_csv(target_text)
+            values = self.input_file_values(channel, line_input)
+            if len(values) < len(targets):
+                for target in targets[len(values):]:
+                    values.append("" if target.strip().split("(", 1)[0].rstrip().endswith("$")
+                                  else "0")
+            for target, value in zip(targets, values):
+                self.assign_input_value(target, self.parse_input_value(target, value))
+            return
+        match = re.match(r"PRINT\s+#\s*(\d+)%?\s*,?\s*(.*)$", text, re.I)
+        if match:
+            channel, content = int(match.group(1)), match.group(2)
+            stream = self.file_stream(channel)
+            old_output = self.output
+            self.output = lambda value: write_stream(stream, value)
+            try:
+                self.print_statement(content)
+            finally:
+                self.output = old_output
+            return
+        match = re.match(r"END\s+#\s*(\d+)%?", text, re.I)
+        if match:
+            self.close_file(int(match.group(1)))
+            return
+        if upper.startswith("MAT"):
+            match = re.match(r"MAT\s+(READ|INPUT)\s*(?:#\s*(\d+)%?\s*,?\s*)?(.+)$", text, re.I)
+            if not match:
+                raise SyntaxError(text)
+            operation, channel, target = match.groups()
+            target = target.strip()
+            if operation.upper() == "READ":
+                values = self.data[self.data_pos:]
+                self.data_pos += len(values)
+            else:
+                values = self.input_file_values(int(channel)) if channel else []
+                self.set("NUM", len(values))
+            array_name = target
+            if self.canon(array_name) not in self.array_dims:
+                raise NameError("array not DIM'd: %s" % target)
+            for index, value in enumerate(values):
+                try:
+                    self.assign_input_value("%s(%d)" % (array_name, index + 1),
+                                            self.parse_input_value(array_name, str(value)))
+                except IndexError:
+                    break
+            return
+        match = re.match(r"FIELD\s+#\s*(\d+)%?\s*,\s*(\d+)%?\s+AS\s+([A-Za-z][A-Za-z0-9]*\$?)", text, re.I)
+        if match:
+            channel, width, variable = match.groups()
+            channel_number = int(channel)
+            self.record_fields.setdefault(channel_number, []).append((int(width), variable))
+            self.record_widths[channel_number] = sum(
+                item[0] for item in self.record_fields[channel_number]
+            )
+            self.set(variable, " " * int(width))
+            return
+        match = re.match(r"(GET|PUT)\s+#\s*(\d+)%?\s*,\s*RECORD\s+(.+)$", text, re.I)
+        if match:
+            operation, channel_text, record_text = match.groups()
+            channel, record = int(channel_text), int(self.number(self.eval(record_text)))
+            fields = self.record_fields.get(channel, [])
+            width = self.record_widths.get(channel, sum(item[0] for item in fields))
+            if width <= 0:
+                raise IOError("record channel has no FIELD layout: %d" % channel)
+            buffer = self.record_buffers.setdefault(channel, bytearray())
+            start = max(0, record - 1) * width
+            end = start + width
+            if operation.upper() == "GET":
+                record_data = bytes(buffer[start:end]).ljust(width, b" ")
+                offset = 0
+                for field_width, variable in fields:
+                    value = record_data[offset:offset + field_width]
+                    self.set(variable, value.decode("utf-8", errors="replace"))
+                    offset += field_width
+            else:
+                source_snapshot = self.file_snapshots.get(channel + 1)
+                if not source_snapshot:
+                    source_snapshot = next(
+                        (snapshot for channel_number, snapshot in self.file_snapshots.items()
+                         if self.files.get(channel_number) is not None and snapshot),
+                        None,
+                    )
+                if source_snapshot is not None:
+                    self.file_snapshot_overrides[channel] = source_snapshot
+                record_data = bytearray()
+                for field_width, variable in fields:
+                    value = str(self.get(variable)).ljust(field_width)[:field_width]
+                    record_data.extend(value.encode("utf-8", errors="replace"))
+                if len(buffer) < end:
+                    buffer.extend(b" " * (end - len(buffer)))
+                buffer[start:end] = record_data
             return
         if upper.startswith("IF"):
             match = re.match(r"IF\s*(.*?)\s*THEN\s*(.*)$", text, re.I)
             if not match:
                 raise SyntaxError(text)
             condition, action = match.groups()
-            if self.number(self.eval(condition)) != 0:
-                if re.fullmatch(r"\d+", action.strip()):
-                    self.jump(int(action.strip()))
+            branches = split_if_else(action)
+            truth = self.number(self.eval(condition)) != 0
+            selected = branches[0] if truth else branches[1]
+            if selected:
+                if re.fullmatch(r"\d+", selected.strip()):
+                    self.jump(int(selected.strip()))
                 else:
-                    self.execute(action, line, index)
+                    self.execute(selected, line, index)
             else:
-                # Classic line-number branches continue with the next
-                # statement; an inline statement branch consumes the rest.
-                self.skip_line = not re.fullmatch(r"\d+", action.strip())
+                self.skip_line = True
             return
         match = re.match(r"ON\s+(.+?)\s+(GOTO|GOSUB)\s+(.+)$", text, re.I)
         if match:
@@ -510,7 +1202,7 @@ class BasicRuntime:
                     self.return_stack.append((self.pc, index + 1))
                 self.jump(targets[choice])
             return
-        match = re.match(r"FOR\s*([A-Za-z][A-Za-z0-9]*\$?)\s*=\s*(.*?)\s*TO\s*(.*?)(?:\s*STEP\s*(.*))?$", text, re.I)
+        match = re.match(r"FOR\s*([A-Za-z][A-Za-z0-9]*[%$]?)\s*=\s*(.*?)\s*TO\s*(.*?)(?:\s*STEP\s*(.*))?$", text, re.I)
         if match:
             name, start, stop, step = match.groups()
             self.set(name, self.eval(start))
@@ -546,7 +1238,12 @@ class BasicRuntime:
                     self.for_stack.pop()
             return
         if upper.startswith("GOTO"):
-            self.jump(int(self.number(self.eval(text[4:].strip()))))
+            target = int(self.number(self.eval(text[4:].strip())))
+            if self.in_function and target not in self.program:
+                self.function_jump = target
+                self.stopped = True
+                return
+            self.jump(target)
             return
         if upper.startswith("GOSUB"):
             self.return_stack.append((self.pc, index + 1))
@@ -560,11 +1257,29 @@ class BasicRuntime:
             self.stopped = True
             return
         if upper.startswith("DIM"):
-            for item in split_csv(text[3:].strip()):
-                name, dimensions = item.split("(", 1)
-                dims = tuple(int(self.number(self.eval(x))) + 1 for x in dimensions.rstrip(")").split(","))
+            declaration = text[3:].strip()
+            channel_match = re.match(r"^#\s*(\d+)%?\s*,\s*", declaration, re.I)
+            channel = int(channel_match.group(1)) if channel_match else None
+            if channel_match:
+                declaration = declaration[channel_match.end():]
+            schema = []
+            for item in split_csv(declaration):
+                match = re.fullmatch(
+                    r"([A-Za-z][A-Za-z0-9]*[%$]?)\s*\((.*?)\)"
+                    r"(?:\s*=\s*(\d+)%?)?", item)
+                if not match:
+                    raise SyntaxError("invalid DIM declaration: %s" % item)
+                name, dimensions, _ = match.groups()
+                dims = tuple(int(self.number(self.eval(x))) + 1
+                            for x in dimensions.split(","))
                 self.array_dims[self.canon(name)] = dims
                 self.arrays[self.canon(name)] = {}
+                schema.append(name)
+            if channel is not None:
+                self.file_schemas[channel] = schema
+                snapshot = self.file_snapshots.get(channel)
+                if snapshot:
+                    self.restore_file_arrays(channel)
             return
         if upper.startswith("READ"):
             for name in split_csv(text[4:].strip()):
@@ -577,24 +1292,36 @@ class BasicRuntime:
         if upper.startswith("DATA"):
             return
         if upper.startswith("DEF"):
-            match = re.match(r"DEF\s+FN([A-Z][A-Z0-9]*)\s*\(\s*([A-Z][A-Z0-9]*)\s*\)\s*=\s*(.*)", text, re.I)
+            match = re.match(
+                r"DEF\s+FN([A-Z][A-Z0-9.]*)\s*"
+                r"(?:\(\s*([^)]*)\s*\))?\s*(?:=\s*(.*))?$", text, re.I)
             if not match:
                 raise SyntaxError(text)
-            self.functions["FN" + match.group(1).upper()] = (match.group(2), match.group(3))
+            name, arguments, formula = match.groups()
+            if formula:
+                variables = [item.strip() for item in split_csv(arguments or "")]
+                self.functions["FN" + name.upper()] = (variables, formula)
+            return
+        if upper == "FNEND":
+            if self.in_function:
+                self.stopped = True
             return
         if upper.startswith("PRINT") or upper.startswith("?"):
-            self.print_statement(text[5:] if upper.startswith("PRINT") else text[1:])
+            self.print_statement(text[5:].lstrip() if upper.startswith("PRINT") else text[1:])
             return
         if upper.startswith("INPUT"):
             self.input_statement(text[5:].strip())
             return
         if upper.startswith("LET"):
             text = text[3:].strip()
+        if upper.startswith("LSET"):
+            text = text[4:].strip()
         if "=" in text:
             left, right = text.split("=", 1)
-            left = left.strip()
             value = self.eval(right)
-            self.assign_input_value(left, value)
+            targets = split_csv(left.strip())
+            for target in targets:
+                self.assign_input_value(target, value)
             return
         raise SyntaxError("cannot execute: %s" % statement)
 
@@ -608,6 +1335,20 @@ class BasicRuntime:
         """
         if text.upper().startswith("USING"):
             text = text[5:].lstrip()
+            if text.startswith('"'):
+                end = text.find('"', 1)
+                if end >= 0:
+                    template = text[1:end]
+                    values = split_csv(text[end + 1:].lstrip(" ;,"))
+                    rendered = []
+                    for value in values:
+                        rendered.append(str(self.eval(value.strip())))
+                    output = template
+                    for value in rendered:
+                        output = re.sub(r"#+", lambda m: value.rjust(len(m.group(0))), output, count=1)
+                    self.output(output + "\n")
+                    self.print_column = 0
+                    return
         # Microsoft BASIC permits adjacent PRINT expressions without an
         # explicit separator, for example ``TAB(30) "TITLE"`` or
         # ``A$ "SWINGS"``. Treat those boundaries as concatenation
@@ -836,6 +1577,20 @@ def repl(stdin: TextIO | None = None, stdout: TextIO | None = None,
         if command == "DATA":
             emit(runtime.debug_data() + "\n")
             continue
+        if command.startswith("TRACE"):
+            argument = line[5:].strip().upper()
+            if argument == "ON":
+                runtime.enable_trace(limit=2000)
+                emit("Trace enabled\n")
+            elif argument == "OFF":
+                runtime.disable_trace()
+                emit("Trace disabled\n")
+            else:
+                emit(json.dumps(list(runtime.trace_events), indent=2, sort_keys=True) + "\n")
+            continue
+        if command == "STATE":
+            emit(json.dumps(runtime.state_snapshot(), indent=2, sort_keys=True) + "\n")
+            continue
         if command == "AST":
             emit(runtime.debug_ast() + "\n")
             continue
@@ -864,6 +1619,8 @@ DEBUG_HELP = """Commands:
   VARS             show scalar variables
   ARRAYS           show arrays
   DATA             show DATA values and READ pointer
+  TRACE [ON|OFF]   enable/disable or show buffered structured events
+  STATE            show a structured runtime state snapshot
   SET target = expr set a scalar, array element, or DATA(n) value
   AST              show the current statement AST
   LIST [line]      show nearby source
@@ -887,6 +1644,7 @@ def debug_cli(path: str, input_func: Callable[[str], str] | None = None,
         source = handle.read()
     runtime_output = output or (lambda text: write_stream(stdout, text))
     runtime = BasicRuntime(output=runtime_output, input_func=input_func)
+    runtime.source_name = str(Path(path).resolve())
 
     def restart() -> None:
         runtime.load(source)
@@ -936,6 +1694,18 @@ def debug_cli(path: str, input_func: Callable[[str], str] | None = None,
             emit(runtime.debug_arrays())
         elif command == "DATA":
             emit(runtime.debug_data())
+        elif command.startswith("TRACE"):
+            argument = line[5:].strip().upper()
+            if argument == "ON":
+                runtime.enable_trace(limit=2000)
+                emit("Trace enabled")
+            elif argument == "OFF":
+                runtime.disable_trace()
+                emit("Trace disabled")
+            else:
+                emit(json.dumps(list(runtime.trace_events), indent=2, sort_keys=True))
+        elif command == "STATE":
+            emit(json.dumps(runtime.state_snapshot(), indent=2, sort_keys=True))
         elif command.startswith("SET"):
             assignment = line[3:].strip()
             if "=" not in assignment:
@@ -967,6 +1737,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--test", action="store_true")
     parser.add_argument("--debug", metavar="FILE")
     parser.add_argument("--seed", type=int)
+    parser.add_argument("--time", metavar="HH:MM",
+                        help="override TIME() for deterministic programs")
+    parser.add_argument("--date", metavar="YYYY-MM-DD",
+                        help="override DATE$ for deterministic programs")
+    parser.add_argument("--trace", metavar="FILE",
+                        help="write JSONL execution trace")
+    parser.add_argument("--trace-limit", type=int, default=2000,
+                        help="maximum buffered trace events")
+    parser.add_argument("--state-dump", metavar="FILE",
+                        help="write JSON runtime state when execution ends")
     args = parser.parse_args(argv)
     if args.test:
         diagnostics()
@@ -984,14 +1764,42 @@ def main(argv: list[str] | None = None) -> int:
     try:
         with open(args.file, encoding="utf-8") as handle:
             runtime = BasicRuntime()
+            runtime.base_dir = Path(args.file).resolve().parent
+            runtime.source_name = str(Path(args.file).resolve())
+            trace_handle = open(args.trace, "w", encoding="utf-8") if args.trace else None
+            if trace_handle is not None:
+                runtime.enable_trace(trace_handle, args.trace_limit)
             if args.seed is not None:
+                runtime.fixed_seed = args.seed
                 runtime.rng.seed(args.seed)
+            if args.date:
+                try:
+                    runtime.clock_date = datetime.date.fromisoformat(args.date)
+                except ValueError:
+                    parser.error("--date must be YYYY-MM-DD")
+            if args.time:
+                try:
+                    hour, minute = (int(part) for part in args.time.split(":", 1))
+                    if not 0 <= hour < 24 or not 0 <= minute < 60:
+                        raise ValueError
+                    runtime.clock_seconds = hour * 3600 + minute * 60
+                except ValueError:
+                    parser.error("--time must be HH:MM")
             runtime.load(handle.read())
             runtime.run()
+            if args.state_dump:
+                runtime.write_state(args.state_dump)
         return 0
     except Exception as error:
+        if args.state_dump and "runtime" in locals():
+            runtime.write_state(args.state_dump)
         write_stream(sys.stderr, "Error: %s\n" % error)
         return 1
+    finally:
+        if "runtime" in locals():
+            runtime.close_all_files()
+        if "trace_handle" in locals() and trace_handle is not None:
+            trace_handle.close()
 
 
 if __name__ == "__main__":
