@@ -1,4 +1,4 @@
-"""Lexical and syntax helpers for the small Microsoft BASIC runtime.
+"""Lexical and syntax helpers for the PDP-11 BASIC-PLUS runtime.
 
 The original BASIC listings are intentionally compact.  A colon can separate
 several statements, commas can separate DATA or INPUT values, and punctuation

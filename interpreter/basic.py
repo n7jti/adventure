@@ -1,7 +1,7 @@
-"""A small, standard-library-only Microsoft BASIC interpreter.
+"""A small, standard-library-only BASIC interpreter targeting PDP-11 BASIC-PLUS.
 
-It is intentionally pragmatic: the parser accepts the compact syntax used by
-classic BASIC listings while keeping the runtime independent of any one game.
+It originated as a Microsoft BASIC interpreter, but Microsoft BASIC
+compatibility is not a goal.
 """
 
 from __future__ import annotations
@@ -1732,7 +1732,7 @@ def debug_cli(path: str, input_func: Callable[[str], str] | None = None,
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Run classic Microsoft BASIC")
+    parser = argparse.ArgumentParser(description="Run PDP-11 BASIC-PLUS programs")
     parser.add_argument("file", nargs="?")
     parser.add_argument("--test", action="store_true")
     parser.add_argument("--debug", metavar="FILE")

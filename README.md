@@ -3,6 +3,12 @@ This repo contains an AI generated Pythong Basic Interpreter build specifically 
 
 The license text file only covers the python interpreter.  The license for the adventure basic source itself is left untouched. 
 
+## Dialect scope
+
+The interpreter targets the PDP-11 BASIC-PLUS dialect needed by Adventure.
+Although it started from a Microsoft BASIC interpreter, Microsoft BASIC
+compatibility is a **non-goal** and does not constrain BASIC-PLUS behavior.
+
 ## Current status
 
 The BASIC-PLUS interpreter initializes Adventure and runs the first five game
