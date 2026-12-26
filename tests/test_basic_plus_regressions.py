@@ -1,0 +1,281 @@
+import io
+import datetime
+import random
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from interpreter import basic
+from interpreter.basic import BasicRuntime
+
+
+class BasicPlusRegressionTest(unittest.TestCase):
+    def test_integer_and_floating_division(self):
+        runtime = BasicRuntime()
+        runtime.set("N%", 5)
+        self.assertEqual(runtime.eval("N%/2%"), 2)
+        self.assertEqual(runtime.eval("N%/2"), 2.5)
+        self.assertEqual(runtime.eval("5/2"), 2.5)
+        self.assertEqual(runtime.eval("(N%+1%)/4%"), 1)
+
+    def test_nested_else_binds_to_nearest_if(self):
+        runtime = BasicRuntime()
+        runtime.load(
+            "10 IF A% THEN IF B% THEN X%=1% ELSE X%=2%\n"
+            "20 END\n"
+        )
+        runtime.run()
+        self.assertEqual(runtime.get("X%"), 0)
+        runtime.set("A%", 1)
+        runtime.run()
+        self.assertEqual(runtime.get("X%"), 2)
+        runtime.set("B%", 1)
+        runtime.run()
+        self.assertEqual(runtime.get("X%"), 1)
+
+    def test_function_body_on_def_line_runs_once(self):
+        runtime = BasicRuntime()
+        runtime.load(
+            "10 X%=FNF%()\n"
+            "20 END\n"
+            "100 DEF FNF%() \\ A%=A%+1% \\ FNF%=A%\n"
+            "110 FNEND\n"
+        )
+        runtime.run()
+        self.assertEqual(runtime.get("X%"), 1)
+
+    def test_bare_single_line_function_call(self):
+        runtime = BasicRuntime()
+        runtime.load("10 DEF FNF%=7%\n20 A%=FNF%\n30 END\n")
+        runtime.run()
+        self.assertEqual(runtime.get("A%"), 7)
+
+    def test_multidimensional_array_upper_bounds(self):
+        runtime = BasicRuntime()
+        runtime.load("10 DIM A%(1%,1%)\n20 END\n")
+        runtime.run()
+        with self.assertRaises(IndexError):
+            runtime.eval("A%(99%,0%)")
+        with self.assertRaises(IndexError):
+            runtime.assign_input_value("A%(0%,99%)", 1)
+
+    def test_backslashes_inside_strings_are_preserved(self):
+        output = io.StringIO()
+        runtime = BasicRuntime(stdout=output)
+        runtime.load('10 PRINT "A\\B"\n20 END\n')
+        runtime.run()
+        self.assertEqual(output.getvalue(), "A\\B\n")
+
+    def test_error_inside_function_retains_type_and_basic_location(self):
+        with tempfile.TemporaryDirectory() as directory:
+            runtime = BasicRuntime()
+            runtime.base_dir = Path(directory)
+            runtime.load(
+                "10 ON ERROR GOTO 50\n"
+                "20 X%=FNF%()\n"
+                "30 END\n"
+                "50 E%=ERR:L%=ERL:END\n"
+                "100 DEF FNF%()\n"
+                '110 OPEN "missing.dat" FOR INPUT AS FILE 1%\n'
+                "120 FNEND\n"
+            )
+            runtime.run()
+            self.assertEqual(runtime.get("E%"), 5)
+            self.assertEqual(runtime.get("L%"), 110)
+
+    def test_record_output_persists_without_mapped_arrays(self):
+        with tempfile.TemporaryDirectory() as directory:
+            runtime = BasicRuntime()
+            runtime.base_dir = Path(directory)
+            runtime.load(
+                '10 OPEN "records.dat" FOR OUTPUT AS FILE 1%\n'
+                "20 FIELD #1%,4% AS VALUE$\n"
+                '30 VALUE$="OK"\n'
+                "40 PUT #1%, RECORD 1%\n"
+                "50 CLOSE 1%:END\n"
+            )
+            runtime.run()
+            self.assertEqual((Path(directory) / "records.dat").read_bytes(),
+                             b"OK  ")
+
+    def test_modifier_keywords_inside_strings_are_ignored(self):
+        output = io.StringIO()
+        runtime = BasicRuntime(stdout=output)
+        runtime.load(
+            '10 PRINT "READY IF NEEDED FOR TOMORROW UNTIL THEN"\n'
+            "20 END\n"
+        )
+        runtime.run()
+        self.assertEqual(
+            output.getvalue(), "READY IF NEEDED FOR TOMORROW UNTIL THEN\n")
+
+    def test_modifier_loops_stop_after_control_transfers(self):
+        cases = (
+            ("10 GOTO 50 FOR I%=1% TO 5%\n50 END\n", ("I%",)),
+            ("10 GOTO 50 FOR I%=1% TO 5% FOR J%=1% TO 5%\n50 END\n",
+             ("I%", "J%")),
+            ("10 GOTO 50 UNTIL 1%\n50 END\n", ()),
+        )
+        for source, variables in cases:
+            runtime = BasicRuntime()
+            runtime.load(source)
+            runtime.run()
+            self.assertEqual(runtime.jump_generation, 1)
+            for name in variables:
+                self.assertEqual(runtime.get(name), 1)
+
+    def test_kill_evaluates_filename_expression_and_removes_snapshot(self):
+        with tempfile.TemporaryDirectory() as directory:
+            runtime = BasicRuntime()
+            runtime.base_dir = Path(directory)
+            runtime.set("LDN$", "")
+            data = Path(directory) / "ADVENT.DAT"
+            data.write_text("data", encoding="utf-8")
+            Path(str(data) + ".json").write_text("{}", encoding="utf-8")
+            runtime.execute('KILL LDN$+"ADVENT.DAT"', 0, 0)
+            self.assertFalse(data.exists())
+            self.assertFalse(Path(str(data) + ".json").exists())
+
+    def test_mat_read_consumes_only_declared_elements(self):
+        runtime = BasicRuntime()
+        runtime.load(
+            "10 DIM A(2):DATA 1,2,3\n"
+            "20 MAT READ A:READ B:END\n"
+        )
+        runtime.run()
+        self.assertEqual(runtime.eval("A(1%)"), 1)
+        self.assertEqual(runtime.eval("A(2%)"), 2)
+        self.assertEqual(runtime.get("B"), 3)
+        self.assertEqual(runtime.data_pos, 3)
+
+    def test_if_else_branches_survive_statement_separators(self):
+        for condition, expected_a, expected_b in ((0, 3, 0), (1, 1, 2)):
+            runtime = BasicRuntime()
+            runtime.load(
+                "10 IF C% THEN A%=1%:B%=2% ELSE A%=3%\n"
+                "20 END\n"
+            )
+            runtime.set("C%", condition)
+            runtime.run()
+            self.assertEqual(runtime.get("A%"), expected_a)
+            self.assertEqual(runtime.get("B%"), expected_b)
+
+    def test_runtime_def_accepts_suffix_and_skips_function_body(self):
+        runtime = BasicRuntime()
+        runtime.load(
+            "10 DEF FNF%(X%)=X%+1%\n"
+            "20 A%=FNF%(2%)\n"
+            "30 DEF FNG%()\n"
+            "40 COUNT%=COUNT%+1%\n"
+            "50 FNG%=COUNT%\n"
+            "60 FNEND\n"
+            "70 B%=FNG%()\n"
+            "80 END\n"
+        )
+        runtime.run()
+        self.assertEqual(runtime.get("A%"), 3)
+        self.assertEqual(runtime.get("B%"), 1)
+        self.assertEqual(runtime.get("COUNT%"), 1)
+
+    def test_print_using_matches_string_and_numeric_fields(self):
+        output = io.StringIO()
+        runtime = BasicRuntime(stdout=output)
+        runtime.load(
+            '10 PRINT USING "DAY: \\        \\ ##:00 TO ##:00",'
+            'DAY$,FROM%,TILL%\n'
+            "20 END\n"
+        )
+        runtime.set("DAY$", "MONDAY")
+        runtime.set("FROM%", 1)
+        runtime.set("TILL%", 4)
+        runtime.run()
+        self.assertEqual(output.getvalue(), "DAY: MONDAY    1:00 TO  4:00\n")
+
+    def test_pickle_sidecar_is_ignored(self):
+        with tempfile.TemporaryDirectory() as directory:
+            runtime = BasicRuntime()
+            runtime.base_dir = Path(directory)
+            marker = Path(directory) / "executed"
+            data = Path(directory) / "input.dat"
+            data.write_text("", encoding="utf-8")
+            payload = "cos\nsystem\n(S'touch %s'\ntR." % marker
+            Path(str(data) + ".pkl").write_text(payload, encoding="utf-8")
+            runtime.open_file(1, "input.dat", "r")
+            runtime.close_file(1)
+            self.assertFalse(marker.exists())
+
+    def test_mat_input_records_item_count(self):
+        runtime = BasicRuntime(stdin=io.StringIO("3,4,5,6\n"), stdout=io.StringIO())
+        runtime.load(
+            '10 DIM A(10):OPEN "KB:" FOR INPUT AS FILE 2%\n'
+            "20 MAT INPUT #2%, A\n"
+            "30 END\n"
+        )
+        try:
+            runtime.run()
+            self.assertEqual(runtime.get("NUM"), 4)
+            self.assertEqual(runtime.eval("A(4%)"), 6)
+        finally:
+            runtime.close_all_files()
+
+    def test_mapped_array_changes_survive_reopen(self):
+        with tempfile.TemporaryDirectory() as directory:
+            runtime = BasicRuntime()
+            runtime.base_dir = Path(directory)
+            runtime.load(
+                '10 DIM #1%, A%(4%)\n'
+                '20 OPEN "test.dat" FOR OUTPUT AS FILE 1%\n'
+                "30 A%(2%)=37%\n"
+                "40 CLOSE 1%\n"
+                '50 OPEN "test.dat" FOR INPUT AS FILE 1%\n'
+                "60 X%=A%(2%):A%(2%)=42%:CLOSE 1%\n"
+                '70 OPEN "test.dat" FOR INPUT AS FILE 1%\n'
+                "80 Y%=A%(2%):END\n"
+            )
+            try:
+                runtime.run()
+                self.assertEqual(runtime.get("X%"), 37)
+                self.assertEqual(runtime.get("Y%"), 42)
+            finally:
+                runtime.close_all_files()
+
+    def test_cvt_removes_padding_and_normalizes_input(self):
+        runtime = BasicRuntime()
+        self.assertEqual(runtime.eval('CVT$$("ROD ",-1%)'), "ROD")
+        self.assertEqual(runtime.eval('CVT$$("  get   lamp  ",252%)'), "GET LAMP")
+
+    def test_right_preserves_both_dialect_conventions(self):
+        runtime = BasicRuntime()
+        self.assertEqual(runtime.eval('RIGHT$("ABCDE",2)'), "DE")
+        self.assertEqual(runtime.eval('RIGHT$("ABCDE",0)'), "")
+        self.assertEqual(runtime.eval('RIGHT("ABCDE",2%)'), "BCDE")
+
+    def test_fixed_seed_survives_randomize_and_date_is_overridable(self):
+        runtime = BasicRuntime()
+        runtime.fixed_seed = 12
+        runtime.rng.seed(12)
+        runtime.clock_date = datetime.date(1978, 1, 3)
+        runtime.load("10 A=RND:RANDOMIZE:B=RND\n20 END\n")
+        runtime.run()
+        expected = random.Random(12)
+        self.assertEqual(runtime.get("A"), expected.random())
+        self.assertEqual(runtime.get("B"), expected.random())
+        self.assertEqual(runtime.eval("DATE$(0%)"), "03-Jan-78")
+
+    def test_cli_closes_channels_on_unhandled_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "error.bas"
+            source.write_text(
+                '10 OPEN "test.dat" FOR OUTPUT AS FILE 1%\n'
+                "20 A=UNKNOWN(1)\n", encoding="utf-8"
+            )
+            runtime = BasicRuntime(stdout=io.StringIO())
+            with mock.patch.object(basic, "BasicRuntime", return_value=runtime), \
+                    mock.patch.object(basic.sys, "stderr", io.StringIO()):
+                self.assertEqual(basic.main([str(source)]), 1)
+            self.assertFalse(runtime.files)
+
+
+if __name__ == "__main__":
+    unittest.main()

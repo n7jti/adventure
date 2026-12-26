@@ -1,0 +1,86 @@
+import datetime
+import io
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from interpreter.basic import BasicRuntime
+
+
+FIXTURES = Path(__file__).resolve().parents[1] / "adventure_pdp11"
+
+
+class CheckpointReached(BaseException):
+    pass
+
+
+class CheckpointInput(io.StringIO):
+    def __init__(self, commands):
+        super().__init__("\n".join(commands) + "\n")
+        self.states = []
+        self.runtime = None
+
+    def readline(self, *args):
+        line = super().readline(*args)
+        runtime = self.runtime
+        self.states.append({
+            "source": Path(runtime.source_name).name.lower(),
+            "location": runtime.eval("LOC%"),
+            "turns": runtime.eval("TURNS%"),
+            "lamp_place": runtime.eval("PLACE%(LAMP%)"),
+            "lamp_status": runtime.eval("PROP%(LAMP%)"),
+            "limit": runtime.eval("LIMIT%"),
+        })
+        if not line:
+            raise CheckpointReached()
+        return line
+
+
+class AdventureStartupTest(unittest.TestCase):
+    def test_first_five_game_commands(self):
+        with tempfile.TemporaryDirectory() as directory:
+            workdir = Path(directory)
+            for name in ("advent.bas", "advntr.bas", "advent.txt"):
+                shutil.copy2(FIXTURES / name, workdir / name)
+            commands = CheckpointInput(
+                ["n", "house", "get lamp", "xyzzy", "on lamp", "e"]
+            )
+            output = io.StringIO()
+            runtime = BasicRuntime(stdin=commands, stdout=output)
+            commands.runtime = runtime
+            runtime.base_dir = workdir
+            runtime.source_name = str(workdir / "advent.bas")
+            runtime.clock_date = datetime.date(1978, 1, 3)
+            runtime.clock_seconds = 16 * 60 * 60
+            runtime.fixed_seed = 1
+            runtime.rng.seed(1)
+            runtime.load((workdir / "advent.bas").read_text(
+                encoding="utf-8", errors="replace"
+            ))
+            try:
+                with self.assertRaises(CheckpointReached):
+                    runtime.run(max_steps=250000)
+                states = commands.states[1:]
+                self.assertEqual([state["source"] for state in states],
+                                 ["advntr.bas"] * 6)
+                self.assertEqual([state["location"] for state in states],
+                                 [1, 3, 3, 11, 11, 10])
+                self.assertEqual([state["turns"] for state in states],
+                                 [0, 1, 2, 3, 4, 5])
+                self.assertEqual(states[0]["lamp_place"], 3)
+                self.assertEqual(states[2]["lamp_place"], -1)
+                self.assertEqual(states[4]["lamp_status"], 1)
+                self.assertGreater(states[-1]["limit"], 0)
+                text = output.getvalue()
+                self.assertEqual(text.count("Initializing..."), 1)
+                self.assertIn("You are inside a building", text)
+                self.assertIn("Your lamp is now on.", text)
+                self.assertIn("crawling over cobbles", text)
+                self.assertNotIn("Fatal error", text)
+            finally:
+                runtime.close_all_files()
+
+
+if __name__ == "__main__":
+    unittest.main()
