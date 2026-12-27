@@ -1,0 +1,35 @@
+	"ADVENTURE" is a game, the purpose of which is to garner as many
+points as possible.  Points are accumulated through the exploration of
+"Colossal Cave", the discovery of various treasures, and simply surviving.
+The player starts at the end of a road, and through the use of a three
+hundred word vocabulary, including directions such as "WEST" and certain
+objects described by the computer, must move about, manipulating such
+objects as may appear and avoiding or eliminating any obstacles.  A game
+may be suspended and continued at a later time, and the player may quit
+at any time and check his rating.  To become a "grandmaster," a player
+must explore most of the cave and find all the treasures; in essence, do
+everything right.
+	To have an adventure, type "RUN GAME:ADVENTURE" and hit RETURN.
+The computer may print a message, and will ask if you want instructions
+(this constitutes a hint and takes away points if used).  After the instruc-
+tions are printed (or not, as the case may be), a description of your
+surroundings will be printed.  The computer signifies that it is finished
+by printing a blank line.  Whenever this occurs, one or two words
+should be entered:  any words that seem to apply to the situation; if
+a word is not part of the vocabulary the computer will say so.  Any
+questions that are asked by the computer should be answered by "YES"
+or "NO".  Additional help is given if "HELP" or "INFO" is entered (as is
+said in the instructions).  To end the game, enter "QUIT".
+	Only a short demonstration game may be played during prime time.
+Prime time may be defined by a wizard.  A wizard may also change the message
+to be printed when an adventure is started, the length of a demonstration
+game, the amount of time that must elapse before a suspended game may be
+continued, and the magic word and number (which are employed in determining
+if a player really is a wizard).  To change these variables, the wizard
+must enter "MAGIC MODE" on the first turn of a game.  The program (programs -
+ADVENT and ADVNTR) uses two data files, both of which are created auto-
+matically if not found.  The first (ADVENT.DAT), in which the various
+messages and the options for travel between locations (among other things,
+including the above variables - the magic word and number are initially
+set to DWARF and 11111) are shared, is created from ADVENT.TXT.  The
+second (ADVENT.CPY) is a copy of the initial set-up.
