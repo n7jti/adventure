@@ -54,11 +54,19 @@ that moves from the starting road into the building.
 - The user approved extending the route beyond spelling and prompt fixes.
   The interpreter previously treated `CLOSED%=-1%` as a `CLOSE` statement;
   recognizing the keyword boundary allows the game to enter the endgame.
-- Seed 2 also exposed an inventory-count mismatch after the pirate takes
-  treasures: `ADVENT` reduces `HOLDNG%`, but its `FNSETVAR%` does not update
-  `OTHER%(10%)`, so `ADVNTR` later reloads the stale count. Investigate with
-  trace and original dialect behavior; do not silently modify upstream game
-  source or add game-specific interpreter shortcuts.
+- Seed 2 exposes an upstream inventory-count defect after a pirate theft.
+  At turn 114, four treasures move to location 114 and the live `HOLDNG%`
+  falls from 5 to 1. `ADVENT`'s `FNSETVAR%` closes the mapped files without
+  saving `HOLDNG%` in `OTHER%(10%)`; `ADVNTR`'s `FNVARSET%` then restores
+  the old value 5. Dropping the lamp leaves the inventory empty, but the
+  game still refuses the narrow tunnel because the count is 4. Later, with
+  only the lamp, vase, and pillow carried, the count reaches 7 and the game
+  refuses to pick up the eggs. A no-theft control and both consequences are
+  characterized in
+  `tests\test_adventure_pirate.py`. The bug remains unfixed: the user chose
+  to preserve the original source and no general interpreter correction has
+  been shown to fix this handoff. Updating `ADVENT` to save
+  `OTHER%(10%)=HOLDNG%` would require changing the original game.
 
 ## Where to look
 
@@ -72,6 +80,8 @@ that moves from the starting road into the building.
   objects, and messages. The archive and documentation are in the same folder.
 - `tests\test_adventure_startup.py`: the first-five-command, 100-point, and
   oil-door checkpoints; its input hook captures state at each prompt.
+- `tests\test_adventure_pirate.py`: seed-2 pirate handoff, no-theft control,
+  and player-visible consequence of the original stale count.
 - `tests\test_adventure_350.py`: default offline subprocess test asserting
   the final 350/350 score and grandmaster status.
 - `tests\test_basic_plus_regressions.py`, `tests\test_basic_chain.py`, and
@@ -107,9 +117,24 @@ also offers bounded `enable_trace` events and `state_snapshot()`. Trace and
 state dumps can be large: put diagnostic output in a temporary location.
 
 For dialect questions, consult the 1975 DEC BASIC-PLUS Language Manual
-(DEC-11-ORBPB-A-D):
-https://archive.org/details/bitsavers_decpdp11rsASICPLUSLangManJul75_11025218.
-It documents array bounds, integer truncation, `RESUME`, and `PRINT USING`.
+(DEC-11-ORBPB-A-D), scanned by Bitsavers:
+
+- Record: https://archive.org/details/bitsavers_decpdp11rsASICPLUSLangManJul75_11025218
+- PDF: https://archive.org/download/bitsavers_decpdp11rsASICPLUSLangManJul75_11025218/DEC-11-ORBPB-A-D_BASIC-PLUS_LangMan_Jul75.pdf
+- Searchable OCR: https://archive.org/download/bitsavers_decpdp11rsASICPLUSLangManJul75_11025218/DEC-11-ORBPB-A-D_BASIC-PLUS_LangMan_Jul75_djvu.txt
+
+The manual carries a 1975 Digital Equipment Corporation copyright notice,
+and the archive metadata does not establish redistribution permission, so
+the manual is referenced rather than included here. Section 9.6 says chained
+programs communicate through files or core common; section 11.3.2 describes
+explicitly closing virtual arrays to write the current buffer, and section
+11.4.3 describes file-addressed virtual arrays without stored symbol names.
+This supports the handoff diagnosis: a scalar assignment does not update a
+separate mapped-array element. The current runtime preserves scalar variables
+across `CHAIN`, which is not established by that documentation as general
+DEC semantics; changing it would not make the game's explicit stale-array
+restore correct. The manual also documents array bounds, integer truncation,
+`RESUME`, and `PRINT USING`.
 
 Important prior fixes include mapped-array restoration on file reopen,
 `MAT INPUT`'s item count, nested `IF`/`ELSE`, integer versus floating
@@ -121,6 +146,8 @@ BASIC-PLUS semantics; isolate and test any correction.
 
 ## Suggested continuation
 
-Investigate the pirate/inventory mismatch independently of the verified
-seed-15 route. Reduce suspected dialect defects to small BASIC regressions,
-and preserve the upstream game source and full-walkthrough assertion.
+Preserve the upstream source and full-walkthrough assertion. If a source
+change is later authorized, reproduce the pirate failure first, fix the
+source handoff, and replace the characterization with assertions for the
+correct inventory and tunnel behavior. Reduce independently demonstrated
+dialect defects to small BASIC regressions.
