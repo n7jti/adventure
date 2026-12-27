@@ -22,8 +22,10 @@ that moves from the starting road into the building.
 ## Checkpoint
 
 - PR #2 was squash-merged into `main`. Review-fix work continues on
-  `dev/basic-plus-review-fixes`; check the current branch and worktree before
-  relying on this handoff.
+  `dev/basic-plus-review-fixes` in PR #3. The 350-point work is on
+  `dev/basic-plus-350-walkthrough`, based on PR #3 commit `18d941c`.
+  PR #3 was still open at this checkpoint; merge its updated `main` after it
+  lands, without losing either branch's changes.
 - The 15 unresolved review threads on PR #2 were reproduced and addressed
   locally with regression tests. GitHub thread status has not been changed.
 - Further review covered `RESUME NEXT`, failed and expression-targeted
@@ -38,14 +40,29 @@ that moves from the starting road into the building.
   `drop gold` with seed 2 and observes an in-play score of 123/350. It inserts
   `score` and `no` only in the harness, verifies five deposited treasures and
   continued play, and checks prompt alignment. The walkthrough uses the
-  port's vocabulary `jewelry`, not `jewel`.
+  port's vocabulary `jewelry`, `spices`, and `diamonds`.
+- A second seed-2 checkpoint reaches `oil door` on turn 71, verifies the
+  door opens and the game reaches the next prompt. Conditional modifiers on
+  quoted assignments previously failed because masking strings as whitespace
+  truncated the statement; the parser now preserves the boundaries.
 - The default test suite passes, with the 350-point test explicitly skipped.
-  The opt-in full walkthrough **does not pass**. An earlier deterministic
-  attempt, before the jewelry spelling correction, ended at 57 points after
-  28 turns. This is not a verified solution or a diagnosis of the cause.
+  The opt-in full walkthrough **does not pass**. With the corrected
+  vocabulary, seed 2 consumes the route but cannot reach the endgame; seed 15
+  ends at 247/350 after a dwarf blocks the exit from the pirate's lair.
 - `adventure_pdp11\walkthrough_350.txt` is an unverified candidate route, not
   proof of a 350-point solution. It contains gameplay commands; the test
   harness supplies the startup answer separately.
+- The user limited route changes to necessary spelling and prompt corrections.
+  In the seed-2 and seed-15 probes, the last treasure is first seen at command
+  190, when `CLOCK1%` starts at 30; the script has only 26 commands left.
+  `BLAST` requires `CLOSED%`, but the initial countdown has not even finished
+  by the final command. Achieving the endgame needs additional gameplay
+  commands or a different route, outside the approved route scope.
+- Seed 2 also exposed an inventory-count mismatch after the pirate takes
+  treasures: `ADVENT` reduces `HOLDNG%`, but its `FNSETVAR%` does not update
+  `OTHER%(10%)`, so `ADVNTR` later reloads the stale count. Investigate with
+  trace and original dialect behavior; do not silently modify upstream game
+  source or add game-specific interpreter shortcuts.
 
 ## Where to look
 
@@ -57,8 +74,8 @@ that moves from the starting road into the building.
 - `adventure_pdp11\advntr.bas`: game loop, commands, travel, and scoring.
 - `adventure_pdp11\advent.txt`: source data for locations, travel, vocabulary,
   objects, and messages. The archive and documentation are in the same folder.
-- `tests\test_adventure_startup.py`: the first-five-command and 100-point
-  checkpoints; its input hook captures state at each prompt.
+- `tests\test_adventure_startup.py`: the first-five-command, 100-point, and
+  oil-door checkpoints; its input hook captures state at each prompt.
 - `tests\test_adventure_350.py`: offline subprocess test and final score
   assertion. It is intentionally opt-in until the route works.
 - `tests\test_basic_plus_regressions.py`, `tests\test_basic_chain.py`, and
@@ -86,7 +103,7 @@ Remove-Item Env:\ADVENTURE_RUN_350
 ```
 
 The checkpoint tests fix the date to `1978-01-03` and time to `16:00`; the
-first-five-command test uses seed 1 and the 100-point test uses seed 2.
+first-five-command test uses seed 1 and the later checkpoints use seed 2.
 These avoid nondeterministic randomization and off-hours startup prompts;
 verify prompt consumption before changing the route. CLI options
 include `--seed`, `--date`, `--time`, `--trace`, `--trace-limit`, and
@@ -109,10 +126,11 @@ BASIC-PLUS semantics; isolate and test any correction.
 
 ## Suggested continuation
 
-1. Reproduce the opt-in walkthrough beyond the 100-point checkpoint and
-   identify the first divergence from a verified command route. The route or
-   prompt alignment may be wrong; do not assume the runtime is always the
-   cause.
+1. Resolve the route-scope restriction before adding the missing cave-closing
+   turns or other required movement. Reproduce the opt-in walkthrough beyond
+   the oil-door checkpoint, including the pirate/inventory mismatch. The
+   route or prompt alignment may be wrong; do not assume the runtime is always
+   the cause.
 2. Reduce each suspected interpreter defect to a small BASIC regression test.
    Use trace events and snapshots to inspect commands, locations, arrays,
    CHAIN handoffs, file channels, and error state; fix the underlying behavior.

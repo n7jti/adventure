@@ -89,7 +89,7 @@ w
 fork
 ne
 e
-get spice
+get spices
 fork
 w
 w
@@ -115,7 +115,7 @@ u
 n
 plugh
 drop chain
-drop spice
+drop spices
 drop trident
 drop pearl
 plugh
@@ -176,7 +176,7 @@ d
 w
 wave rod
 w
-get diamond
+get diamonds
 w
 s
 e
@@ -189,7 +189,7 @@ n
 e
 nw
 get chest
-get diamond
+get diamonds
 se
 n
 d
@@ -197,7 +197,7 @@ debris
 xyzzy
 drop rod
 drop chest
-drop diamond
+drop diamonds
 plugh
 s
 d

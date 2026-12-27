@@ -68,7 +68,7 @@ def split_if_else(action: str) -> tuple[str, str]:
 
 def mask_quoted_text(text: str) -> str:
     """Replace quoted content so keyword scans only see BASIC syntax."""
-    return re.sub(r'"[^"]*"', lambda match: " " * len(match.group()), text)
+    return re.sub(r'"[^"]*"', lambda match: "~" * len(match.group()), text)
 
 
 class ChainTransfer(Exception):
