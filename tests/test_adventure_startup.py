@@ -10,6 +10,7 @@ from interpreter.basic import BasicRuntime
 
 
 FIXTURES = Path(__file__).resolve().parents[1] / "adventure_pdp11"
+WALKTHROUGH = FIXTURES.parent / "walkthrough" / "walkthrough_350.txt"
 
 
 class CheckpointReached(BaseException):
@@ -83,7 +84,7 @@ class AdventureStartupTest(unittest.TestCase):
                 runtime.close_all_files()
 
     def test_walkthrough_reaches_100_points(self):
-        route = (FIXTURES / "walkthrough_350.txt").read_text(
+        route = WALKTHROUGH.read_text(
             encoding="utf-8"
         ).splitlines()
         route = route[:route.index("drop gold") + 1]
@@ -153,7 +154,7 @@ class AdventureStartupTest(unittest.TestCase):
                 runtime.close_all_files()
 
     def test_walkthrough_oils_door(self):
-        route = (FIXTURES / "walkthrough_350.txt").read_text(
+        route = WALKTHROUGH.read_text(
             encoding="utf-8"
         ).splitlines()
         route = route[:route.index("oil door") + 1]

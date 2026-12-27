@@ -10,15 +10,17 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "adventure_pdp11"
+PATCHED_FIXTURES = ROOT / "adventure_pdp11_patched"
+WALKTHROUGH = ROOT / "walkthrough" / "walkthrough_350.txt"
 
 
 class Adventure350Test(unittest.TestCase):
-    def test_350_point_walkthrough(self):
+    def run_walkthrough(self, fixtures):
         with tempfile.TemporaryDirectory() as directory:
             workdir = Path(directory)
             for name in ("advent.bas", "advntr.bas", "advent.txt"):
-                shutil.copy2(FIXTURES / name, workdir / name)
-            commands = (FIXTURES / "walkthrough_350.txt").read_text(
+                shutil.copy2(fixtures / name, workdir / name)
+            commands = WALKTHROUGH.read_text(
                 encoding="utf-8"
             )
             commands = "n\n" + commands
@@ -62,6 +64,19 @@ class Adventure350Test(unittest.TestCase):
                             "You can't carry anything more.",
                             "Sorry, no adventures now.", "Fatal error"):
                 self.assertNotIn(failure, output, diagnostic)
+            return result.stdout
+
+    def test_original_350_point_walkthrough(self):
+        self.run_walkthrough(FIXTURES)
+
+    def test_patched_350_point_walkthrough(self):
+        output = self.run_walkthrough(PATCHED_FIXTURES)
+        transcript = (ROOT / "walkthrough" / "walkthrough_350_transcript.txt").read_text(
+            encoding="utf-8"
+        ).split("\n\n", 1)[1]
+        inputs = re.findall(r"\n\[Player: ([^\n]*)\]\n", transcript)
+        self.assertEqual(inputs, ["n", *WALKTHROUGH.read_text(encoding="utf-8").splitlines()])
+        self.assertEqual(re.sub(r"\n\[Player: [^\n]*\]\n", "", transcript), output)
 
 
 if __name__ == "__main__":

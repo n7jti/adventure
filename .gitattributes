@@ -1,0 +1,4 @@
+# Preserve the Adventure source/data and recorded output, including whitespace.
+adventure_pdp11_patched/advent.bas whitespace=-blank-at-eol
+adventure_pdp11_patched/advent.txt whitespace=-blank-at-eol
+walkthrough/walkthrough_350_transcript.txt whitespace=-blank-at-eol

@@ -229,3 +229,9 @@ adventure_pdp11/ADVENT.DAT
 adventure_pdp11/ADVENT.*.pkl
 adventure_pdp11/ADVENT.*.json
 adventure_pdp11/*.tmp
+adventure_pdp11_patched/ADVENT.ADV
+adventure_pdp11_patched/ADVENT.CPY
+adventure_pdp11_patched/ADVENT.DAT
+adventure_pdp11_patched/ADVENT.*.pkl
+adventure_pdp11_patched/ADVENT.*.json
+adventure_pdp11_patched/*.tmp

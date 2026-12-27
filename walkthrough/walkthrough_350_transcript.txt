@@ -1,0 +1,1223 @@
+Patched BASIC-PLUS Adventure: 350-point transcript
+Seed 15, date 1978-01-03, time 16:00.
+Player inputs are annotated as [Player: ...]; all other text is game output.
+The first input declines the instructions. ENTER means press Enter.
+
+Initializing...
+Now loading section 1 
+Now loading section 2 
+Now loading section 3 
+Now loading section 4 
+Now loading section 5 
+Now loading section 6 
+Now loading section 7 
+Now loading section 8 
+Now loading section 9 
+Now loading section 10 
+Now loading section 11 
+Now loading section 12 
+Now loading section 0 
+Table space used:
+  2875 of 32767 words of messages
+   741 of   750 travel options
+   299 of   300 vocabulary words
+   140 of   150 locations
+    64 of   100 objects
+    31 of    35 action verbs
+   201 of   205 RTEXT messages
+     9 of    12 class messages
+     9 of    20 hints
+    30 of    35 magic messages
+
+
+Welcome to ADVENTURE!!  Would you like instructions?
+[Player: n]
+
+You are standing at the end of a road before a small brick building.Around you is a forest.  A small stream flows out of the building anddown a gully.
+
+[Player: house]
+
+You are inside a building, a well house for a large spring.There are some keys on the ground here.There is a shiny brass lamp nearby.There is food here.There is a bottle of water here.
+
+[Player: get lamp]
+
+OK
+
+[Player: xyzzy]
+
+It is now pitch dark.  If you proceed you will likely fall into a pit.
+
+[Player: on lamp]
+
+Your lamp is now on.
+You are in a debris room filled with stuff washed in from the surface.A low wide passage with cobbles becomes plugged with mud and debrishere, but an awkward canyon leads upward and west.  A note on the wallsays "magic word XYZZY".A three foot black rod with a rusty star on an end lies nearby.
+
+[Player: e]
+
+You are crawling over cobbles in a low passage.  There is a dim lightat the east end of the passage.There is a small wicker cage discarded nearby.
+
+[Player: get cage]
+
+OK
+
+[Player: pit]
+
+At your feet is a small pit breathing traces of white mist.  An eastpassage ends here except for a small crack leading on.Rough stone steps lead down the pit.
+
+[Player: e]
+
+You are in a splendid chamber thirty feet high.  The walls are frozenrivers of orange stone.  An awkward canyon and a good passage exitfrom east and west sides of the chamber.A cheerful little bird is sitting here singing.
+
+[Player: get bird]
+
+OK
+
+[Player: w]
+
+You're at top of small pit.Rough stone steps lead down the pit.
+
+[Player: d]
+
+You are at one end of a vast hall stretching foward out of sight tothe west.  There are openings to either side.  Nearby, a wide stonestaircase leads downward.  The hall is filled with wisps of white mistswaying to and fro almost as if alive.  A cold wind blows up thestaircase.  There is a passage at the top of a dome behind you.Rough stone steps lead up the dome.
+
+[Player: s]
+
+This is a low room with a crude note on the wall.  The note says,"You won't get it up the steps".There is a large sparkling nugget of gold here!
+
+[Player: get gold]
+
+OK
+
+[Player: n]
+
+You're in hall of mists.
+
+[Player: n]
+
+You are in the hall of the mountain king, with passages off in alldirections.A huge green fierce snake bars the way!
+
+[Player: free bird]
+
+The little bird attacks the green snake, and in an astounding flurrydrives the snake away.
+
+[Player: drop cage]
+
+OK
+
+[Player: s]
+
+You are in the south side chamber.There is precious jewelry here!
+
+[Player: get jewelry]
+
+OK
+
+[Player: n]
+
+You're in hall of Mt king.There is a small wicker cage discarded nearby.A cheerful little bird is sitting here singing.
+
+[Player: w]
+
+You are in the west side chamber of the hall of the mountain king.A passage continues west and up here.There are many coins here!
+
+[Player: get coins]
+
+OK
+
+[Player: e]
+
+You're in hall of Mt king.There is a small wicker cage discarded nearby.A cheerful little bird is sitting here singing.
+
+[Player: n]
+
+You are in a low N/S passage at a hole in the floor.  The hole goesdown to an E/W passage.There are bars of silver here!
+
+[Player: get silver]
+
+OK
+
+[Player: n]
+
+You are in a large room, with a passage to the south, a passage to thewest, and a wall of broken rock to the east.  There is a large "Y2" ona rock in the room's center.
+A hollow voice says "PLUGH".
+
+[Player: plover]
+
+You're in a small chamber lit by an eerie green light.  An extremelynarrow tunnel exits to the west.  A dark corridor leads NE.There is an emerald here the size of a plover's egg!
+
+[Player: ne]
+
+You're in the dark-room.  A corridor leading south is the only exit.A massive stone tablet imbedded in the wall reads:"Congratulations on bringing light into the dark-room!"There is a platinum pyramid here, 8 inches on a side!
+
+[Player: get pyramid]
+
+OK
+
+[Player: s]
+
+You're in plover room.There is an emerald here the size of a plover's egg!
+
+[Player: plover]
+
+You're at "Y2".
+
+[Player: plugh]
+
+You're inside building.There are some keys on the ground here.There is food here.There is a bottle of water here.
+
+[Player: drop pyramid]
+
+OK
+
+[Player: drop coins]
+
+OK
+
+[Player: drop jewelry]
+
+OK
+
+[Player: drop silver]
+
+OK
+
+[Player: drop gold]
+
+OK
+
+[Player: get bottle]
+
+OK
+
+[Player: get food]
+
+OK
+
+[Player: get keys]
+
+OK
+
+[Player: plugh]
+
+You're at "Y2".
+A hollow voice says "PLUGH".
+
+[Player: s]
+
+You are in a low N/S passage at a hole in the floor.  The hole goesdown to an E/W passage.
+
+[Player: d]
+
+You are in a dirty broken passage.  To the east is a crawl.  To thewest is a large passage.  Above you is a hole to another passage.
+
+[Player: bedquilt]
+
+You are in bedquilt, a long east/west passage with holes everywhere.To explore at random select north, south, up, or down.
+
+[Player: slab]
+
+You are in a large low circular chamber whose floor is an immense slabfallen from the ceiling (slab room).  East and west there once werelarge passages, but they are now filled with boulders.  Low smallpassages go north and south, and the south one quickly bends westaround the boulders.
+
+[Player: s]
+
+You are at the west end of the twopit room.  There is a large hole inthe wall above the pit at this end of the room.
+
+[Player: d]
+
+You are at the bottom of the western pit in the twopit room.  There isa large hole in the wall about 25 feet above you.There is a tiny little plant in the pit, murmuring "water, water, ..."
+
+[Player: pour water]
+The plant spurts into furious growth for a few seconds.
+You're in west pit.There is a 12-foot-tall beanstalk stretching up out of the pit,bellowing "WATER!! WATER!!"
+
+[Player: u]
+
+You're at west end of twopit room.
+
+[Player: w]
+
+You're in slab room.
+
+[Player: u]
+
+You are in a secret N/S canyon above a large room.
+
+[Player: reservoir]
+
+You are at the edge of a large underground reservoir.  An opaque cloudof white mist fills the room and rises rapidly upward.  The lake isfed by a stream, which tumbles out of a hole in the wall about 10 feetoverhead and splashes noisily into the water somewhere within themist.  The only passage goes back to the south.
+
+[Player: get water]
+
+Your bottle is now full of water.
+
+[Player: s]
+
+You are in a north/south canyon about 25 feet across.  The floor iscovered by white mist seeping in from the north.  The walls extendupward for well over 100 feet.  Suspended from some unseen point farabove you, an enormous two-sided mirror is hanging parallel to andmidway between the canyon walls.  (The mirror is obviously providedfor the use of the dwarves, who as you know, are extremely vain.)  Asmall window can be seen in either wall, some fifty feet up.
+
+[Player: s]
+
+You are in a secret N/S canyon above a large room.
+
+[Player: d]
+
+You're in slab room.
+
+[Player: s]
+
+You're at west end of twopit room.
+
+[Player: d]
+
+You're in west pit.There is a 12-foot-tall beanstalk stretching up out of the pit,bellowing "WATER!! WATER!!"
+
+[Player: pour water]
+The plant grows explosively, almost filling the bottom of the pit.
+You're in west pit.There is a gigantic beanstalk stretching all the way up to the hole.
+
+[Player: u]
+
+You're at west end of twopit room.
+
+[Player: e]
+
+A little dwarf just walked around a corner, saw you, threw a littleaxe at you which missed, cursed, and ran away.
+You are at the east end of the twopit room.  The floor here islittered with thin rock slabs, which make it easy to descend the pits.There is a path here bypassing the pits to connect passages from eastand west.  There are holes all over, but the only big one is on thewall directly over the west pit where you can't get to it.There is a little axe here.
+
+[Player: d]
+
+You are at the bottom of the eastern pit in the twopit room.  There isa small pool of oil in one corner of the pit.
+
+[Player: get oil]
+
+Your bottle is now full of oil.
+
+[Player: u]
+
+You're at east end of twopit room.There is a little axe here.
+
+[Player: w]
+
+You're at west end of twopit room.
+
+[Player: d]
+
+You're in west pit.There is a gigantic beanstalk stretching all the way up to the hole.
+
+[Player: climb]
+
+You clamber up the plant and scurry through the hole at the top.
+You are in a long, narrow corridor stretching out of sight to thewest.  At the eastern end is a hole through which you can see aprofusion of leaves.
+
+[Player: w]
+
+You are in the giant room.  The ceiling here is too high up for yourlamp to show it.  Cavernous passages lead east, north, and south.  Onthe west wall is scrawled the inscription, "FEE FIE FOE FOO" [Sic].There is a large nest here, full of golden eggs!
+
+[Player: get eggs]
+
+OK
+
+[Player: n]
+
+You are at one end of an immense north/south passage.The way north is barred by a massive, rusty, iron door.
+
+[Player: oil door]
+
+The oil has freed up the hinges so that the door will now move,although it requires some effort.
+
+[Player: n]
+
+You are in a magnificent cavern with a rushing stream, which cascadesover a sparkling waterfall into a roaring whirlpool which disappearsthrough a hole in the floor.  Passages exit to the south and west.There is a jewel-encrusted trident here!
+
+[Player: get trident]
+
+OK
+
+[Player: w]
+
+You are at the top of a steep incline above a large room.  You couldclimb down here, but you would not be able to climb up.  There is apassage leading back to the north.
+
+[Player: d]
+
+You are in a large low room.  Crawls lead north, SE, and SW.
+
+[Player: drop bottle]
+
+OK
+
+[Player: sw]
+
+You are in a long winding corridor sloping out of sight in bothdirections.
+
+[Player: u]
+
+You are on one side of a large, deep chasm.  A heavy white mist risingup from below obscures all view of the far side.  A SW path leads awayfrom the chasm into a winding corridor.A rickety wooden bridge extends across the chasm, vanishing into themist.  A sign posted on the bridge reads, "Stop! Pay troll!"A burly troll stands by the bridge and insists you throw him atreasure before you may cross.
+
+[Player: toss eggs]
+
+The troll catches your treasure and scurries away out of sight.
+
+[Player: cross]
+
+You are on the far side of the chasm.  A NE path leads away from thechasm on this side.A rickety wooden bridge extends across the chasm, vanishing into themist.  A sign posted on the bridge reads, "Stop! Pay troll!"The troll is nowhere to be seen.
+
+[Player: ne]
+
+You're in a long east/west corridor.  A faint rumbling noise can beheard in the distance.
+
+[Player: barren]
+
+You are standing at the entrance to a large, barren room.  A signposted above the entrance reads: "Caution!  Bear in room!"
+
+[Player: e]
+
+You are inside a barren room.  The center of the room is completelyempty except for some dust.  Marks in the dust lead away toward thefar end of the room.  The only exit is the way you came in.There is a ferocious cave bear eying you from the far end of the room!The bear is locked to the wall with a golden chain!
+
+[Player: feed bear]
+
+The bear eagerly wolfs down your food, after which he seems to calmdown considerably and even becomes rather friendly.
+
+[Player: open chain]
+
+The chain is now unlocked.
+
+[Player: get chain]
+
+OK
+
+[Player: get bear]
+
+OK
+
+[Player: w]
+
+You are being followed by a very large, tame bear.
+You're in front of barren room.
+
+[Player: fork]
+
+You are being followed by a very large, tame bear.
+The path forks here.  The left fork leads northeast.  A dull rumblingseems to get louder in that direction.  The right fork leads southeastdown a gentle slope.  The main corridor enters from the west.
+
+[Player: ne]
+
+You are being followed by a very large, tame bear.
+The walls are quite warm here.  From the north can be heard a steadyroar, so loud that the entire cave seems to be trembling.  Anotherpassage leads south, and a low crawl goes east.
+
+[Player: e]
+
+You are being followed by a very large, tame bear.
+You are in a small chamber filled with large boulders.  The walls arevary warm, causing the air in the room to be almost stifling from theheat.  The only exit is a crawl heading west, through which is cominga low rumbling.There are rare spices here!
+
+[Player: get spices]
+
+OK
+
+[Player: fork]
+
+You are being followed by a very large, tame bear.
+You're at fork in path.
+
+[Player: w]
+
+You are being followed by a very large, tame bear.
+You're in corridor.
+
+[Player: w]
+
+You are being followed by a very large, tame bear.
+You're on NE side of chasm.A rickety wooden bridge extends across the chasm, vanishing into themist.  A sign posted on the bridge reads, "Stop! Pay troll!"The troll is nowhere to be seen.
+
+[Player: cross]
+The troll steps out from beneath the bridge and blocks your way.
+You are being followed by a very large, tame bear.
+You're on NE side of chasm.A rickety wooden bridge extends across the chasm, vanishing into themist.  A sign posted on the bridge reads, "Stop! Pay troll!"A burly troll stands by the bridge and insists you throw him atreasure before you may cross.
+
+[Player: free bear]
+
+The bear lumbers towards the troll, who lets out a startled shriek andscurries away.  The bear soon gives up the pursuit and wanders back.
+
+[Player: cross]
+
+You're on SW side of chasm.A rickety wooden bridge extends across the chasm, vanishing into themist.  A sign posted on the bridge reads, "Stop! Pay troll!"The troll is nowhere to be seen.
+
+[Player: sw]
+
+You're in sloping corridor.
+
+[Player: d]
+
+You are in a large low room.  Crawls lead north, SE, and SW.There is an empty bottle here
+
+[Player: drop keys]
+
+OK
+
+[Player: bedquilt]
+
+You are in bedquilt, a long east/west passage with holes everywhere.To explore at random select north, south, up, or down.
+
+[Player: e]
+
+You are at a complex junction.  A low hands and knees passage from thenorth joins a higher crawl from the east to make a walking passagegoing west.  There is also a large room above.  The air is damp here.
+
+[Player: n]
+
+You're in a large room carved out of sedimentary rock.  The floor andwalls are littered with bits of shells imbedded in the stone.  Ashallow passage proceeds downward, and a somewhat steeper one leadsup.  A low hands and knees passage enters from the south.There is an enormous clam here with its shell tightly closed.
+
+[Player: open clam]
+
+A glistening pearl falls out of the clam and rolls away.  Goodness,this must really be an oyster.  (I never was very good at identifyingbivalves.)  Whatever it is, it has now snapped shut again.
+
+[Player: d]
+
+You are in a long sloping corridor with ragged sharp walls.
+
+[Player: d]
+
+You are in a cul-de-sac about eight feet across.Off to one side lies a glistening pearl!
+
+[Player: get pearl]
+
+OK
+
+[Player: u]
+
+You are in a long sloping corridor with ragged sharp walls.
+
+[Player: u]
+
+There is a threatening little dwarf in the room with you!
+One sharp nasty knife is thrown at you!
+It misses!
+You're in shell room.There is an enormous oyster here with its shell tightly closed.
+
+[Player: s]
+
+There is a threatening little dwarf in the room with you!
+You're at complex junction.
+
+[Player: u]
+
+There is a threatening little dwarf in the room with you!
+You are in a large room full of dusty rocks.  There is a big hole inthe floor.  There are cracks everywhere, and a passage leading east.
+
+[Player: e]
+
+There is a threatening little dwarf in the room with you!
+You're in dirty passage.
+
+[Player: u]
+
+There is a threatening little dwarf in the room with you!
+You are in a low N/S passage at a hole in the floor.  The hole goesdown to an E/W passage.
+
+[Player: n]
+
+There is a threatening little dwarf in the room with you!
+You're at "Y2".
+A hollow voice says "PLUGH".
+
+[Player: plugh]
+
+You're inside building.There is a large sparkling nugget of gold here!There are bars of silver here!There is precious jewelry here!There are many coins here!There is a platinum pyramid here, 8 inches on a side!
+
+[Player: drop chain]
+
+OK
+
+[Player: drop spices]
+
+OK
+
+[Player: drop trident]
+
+OK
+
+[Player: drop pearl]
+
+OK
+
+[Player: plugh]
+
+You're at "Y2".
+
+[Player: s]
+
+You are in a low N/S passage at a hole in the floor.  The hole goesdown to an E/W passage.
+
+[Player: d]
+
+You're in dirty passage.
+
+[Player: bedquilt]
+
+You are in bedquilt, a long east/west passage with holes everywhere.To explore at random select north, south, up, or down.
+
+[Player: w]
+
+You are in a room whose walls resemble swiss cheese.  Obvious passagesgo west, east, NE, and NW.  Part of the room is occupied by a largebedrock block.
+
+[Player: oriental]
+
+This is the oriental room.  Ancient oriental cave drawings cover thewalls.  A gently sloping passage leads upward to the north, anotherpassage leads SE, and a hands and knees crawl leads west.There is a delicate, precious, Ming vase here!
+
+[Player: n]
+
+You are following a wide path around the outer edge of a large cavern.Far below, through a heavy white mist, strange splashing noises can beheard.  The mist rises up through a fissure in the ceiling.  The pathexits to the south and west.
+
+[Player: w]
+
+You are in an alcove.  A small NW path seems to widen after a shortdistance.  An extremely tight tunnel leads east.  It looks like a verytight squeeze.  An eerie light can be seen at the other end.
+
+[Player: drop lamp]
+
+OK
+
+[Player: inventory]
+
+You're not carrying anything.
+
+[Player: e]
+
+You're in plover room.There is an emerald here the size of a plover's egg!
+
+[Player: get emerald]
+
+OK
+
+[Player: w]
+
+You're in alcove.There is a lamp shining nearby.
+
+[Player: inventory]
+
+You are currently holding the following:Egg-sized emerald
+
+[Player: get lamp]
+
+OK
+
+[Player: nw]
+
+You're in misty cavern.
+
+[Player: s]
+
+You're in oriental room.There is a delicate, precious, Ming vase here!
+
+[Player: get vase]
+
+OK
+
+[Player: se]
+
+You're in swiss cheese room.
+
+[Player: e]
+
+You are in the soft room.  The walls are covered with heavy curtains,the floor with a thick pile carpet.  Moss covers the ceiling.A small velvet pillow lies on the floor.
+
+[Player: get pillow]
+
+OK
+
+[Player: w]
+
+You're in swiss cheese room.
+
+[Player: w]
+
+You're at east end of twopit room.There is a little axe here.
+
+[Player: get axe]
+
+OK
+
+[Player: w]
+
+You are at the west end of the twopit room.  There is a large hole inthe wall above the pit at this end of the room.
+
+[Player: d]
+
+You are at the bottom of the western pit in the twopit room.  There isa large hole in the wall about 25 feet above you.There is a gigantic beanstalk stretching all the way up to the hole.
+
+[Player: climb]
+
+You clamber up the plant and scurry through the hole at the top.
+You're in narrow corridor.
+
+[Player: w]
+
+You're in giant room.
+
+[Player: fee]
+
+OK
+
+[Player: fie]
+
+OK
+
+[Player: foe]
+
+OK
+
+[Player: foo]
+There is a large nest here, full of golden eggs!
+
+[Player: get eggs]
+
+OK
+
+[Player: s]
+
+You're in narrow corridor.
+
+[Player: d]
+
+You're in west pit.There is a gigantic beanstalk stretching all the way up to the hole.
+
+[Player: u]
+
+You're at west end of twopit room.
+
+[Player: w]
+
+You're in slab room.
+
+[Player: u]
+
+You are in a secret N/S canyon above a large room.
+
+[Player: s]
+
+You are in a secret canyon which exits to the north and east.A huge green fierce dragon bars the way!The dragon is sprawled out on a Persian rug!!
+
+[Player: kill dragon]
+
+With what?  Your bare hands?
+[Player: yes]
+Congratulations!  You have just vanquished a dragon with your barehands!  (Unbelievable, isn't it?)
+You are in a secret canyon which exits to the north and east.There is a Persian rug spread out on the floor!The body of a huge green dead dragon is lying off to one side.
+
+[Player: get rug]
+
+OK
+
+[Player: e]
+
+You are in a secret canyon which here runs E/W.  It crosses over avery tight canyon 15 feet below.  If you go down you may not be ableto get back up.
+
+[Player: e]
+
+You're in hall of Mt king.There is a small wicker cage discarded nearby.A cheerful little bird is sitting here singing.
+
+[Player: n]
+
+You are in a low N/S passage at a hole in the floor.  The hole goesdown to an E/W passage.
+
+[Player: n]
+
+You are in a large room, with a passage to the south, a passage to thewest, and a wall of broken rock to the east.  There is a large "Y2" ona rock in the room's center.
+
+[Player: plugh]
+
+You're inside building.Off to one side lies a glistening pearl!There is a jewel-encrusted trident here!There are rare spices here!There is a golden chain lying in a heap on the floor!There is a large sparkling nugget of gold here!There are bars of silver here!There is precious jewelry here!There are many coins here!There is a platinum pyramid here, 8 inches on a side!
+
+[Player: drop rug]
+
+OK
+
+[Player: drop pillow]
+
+OK
+
+[Player: drop vase]
+The vase is now resting, delicately, on a velvet pillow.
+
+[Player: drop emerald]
+
+OK
+
+[Player: drop eggs]
+
+OK
+
+[Player: xyzzy]
+
+You're in debris room.A three foot black rod with a rusty star on an end lies nearby.
+
+[Player: get rod]
+
+OK
+
+[Player: pit]
+
+You're at top of small pit.Rough stone steps lead down the pit.
+
+[Player: d]
+
+You're in hall of mists.Rough stone steps lead up the dome.
+
+[Player: w]
+
+You are on the east bank of a fissure slicing clear across the hall.The mist is quite thick here, and the fissure is too wide to jump.
+
+[Player: wave rod]
+A crystal bridge now spans the fissure.
+
+[Player: w]
+
+You are on the west side of the fissure in the hall of mists.There are diamonds here!A crystal bridge now spans the fissure.
+
+[Player: get diamonds]
+
+OK
+
+[Player: w]
+
+You are at the west end of hall of mists.  A low wide crawl continueswest and another goes north.  To the south is a little passage 6 feetoff the floor.
+
+[Player: s]
+
+Out from the shadows behind you pounces a bearded pirate!  "Har, har,"he chortles, "I'll just take all this booty and hide it away with mechest deep in the maze!"  He snatches your treasure and vanishes intothe gloom.
+You are in a maze of twisty little passages, all alike.
+
+[Player: e]
+
+You are in a maze of twisty little passages, all alike.
+
+[Player: s]
+
+You are in a maze of twisty little passages, all alike.
+
+[Player: s]
+
+There is a threatening little dwarf in the room with you!
+One sharp nasty knife is thrown at you!
+It misses!
+You are in a maze of twisty little passages, all alike.
+
+[Player: s]
+
+There is a threatening little dwarf in the room with you!
+You are in a maze of twisty little passages, all alike.
+
+[Player: n]
+
+There is a threatening little dwarf in the room with you!
+You are in a maze of twisty little passages, all alike.
+
+[Player: e]
+
+There is a threatening little dwarf in the room with you!
+You are on the brink of a thirty foot pit with a massive orange columndown one wall.  You could climb down here but you could not get backup.  The maze continues at this level.
+
+[Player: n]
+
+There is a threatening little dwarf in the room with you!
+You are in a maze of twisty little passages, all alike.
+
+[Player: e]
+
+There is a threatening little dwarf in the room with you!
+You are in a maze of twisty little passages, all alike.
+
+[Player: nw]
+
+There is a threatening little dwarf in the room with you!
+Dead endThere are diamonds here!The pirate's treasure chest is here!
+
+[Player: get chest]
+
+OK
+
+[Player: get diamonds]
+
+OK
+
+[Player: throw axe]
+
+You killed a little dwarf.  The body vanishes in a cloud of greasyblack smoke.
+Dead endThere is a little axe here.
+
+[Player: se]
+
+You are in a maze of twisty little passages, all alike.
+
+[Player: n]
+
+You're at brink of pit.
+
+[Player: d]
+
+You're in bird chamber.
+
+[Player: debris]
+
+You're in debris room.
+
+[Player: xyzzy]
+
+You're inside building.There is a large nest here, full of golden eggs!There is an emerald here the size of a plover's egg!There is a delicate, precious, Ming vase here!A small velvet pillow lies on the floor.There is a Persian rug spread out on the floor!Off to one side lies a glistening pearl!There is a jewel-encrusted trident here!There are rare spices here!There is a golden chain lying in a heap on the floor!There is a large sparkling nugget of gold here!There are bars of silver here!There is precious jewelry here!There are many coins here!There is a platinum pyramid here, 8 inches on a side!
+
+[Player: drop rod]
+
+OK
+
+[Player: drop chest]
+
+OK
+
+[Player: drop diamonds]
+
+OK
+
+[Player: plugh]
+
+You're at "Y2".
+A hollow voice says "PLUGH".
+
+[Player: s]
+
+You are in a low N/S passage at a hole in the floor.  The hole goesdown to an E/W passage.
+
+[Player: d]
+
+You're in dirty passage.
+
+[Player: bedquilt]
+
+You are in bedquilt, a long east/west passage with holes everywhere.To explore at random select north, south, up, or down.
+
+[Player: e]
+
+You're at complex junction.
+
+[Player: e]
+
+You are in an anteroom leading to a large passage to the east.  Smallpassages go west and up.  The remnants of recent digging are evident.A sign in midair here says "Cave under construction beyond this point.Proceed at own risk.  [Witt Construction Company]"There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: get magazine]
+
+OK
+
+[Player: e]
+
+You are at witt's end.  Passages lead off in ALL directions.
+
+[Player: drop magazine]
+
+OK
+
+[Player: look]
+
+Sorry, but I am not allowed to give more detail.  I will repeat thelong description of your location.
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+Sorry, but I am not allowed to give more detail.  I will repeat thelong description of your location.
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+Sorry, but I am not allowed to give more detail.  I will repeat thelong description of your location.
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+A sepulchral voice reverberating through the cave says, "Cave closingsoon.  All adventures exit immediately through main office."
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+Do you need help getting out of here?
+[Player: no]
+
+OK
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+Do you need help getting out of here?
+[Player: no]
+
+OK
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+Do you need help getting out of here?
+[Player: no]
+
+OK
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+You are at witt's end.  Passages lead off in ALL directions.There are a few recent issues of "Spelunker Today" magazine here.
+
+[Player: look]
+
+The sepulchral voice entones, "The cave is now closed."  As the echoesfade, there is a blinding flash of light (And a small puff of orangesmoke). . . .    As your eyes refocus, you look around and find...
+You are at the northeast end of an immense room, even larger than thegiant room.  It appears to be a repository for the "adventure"program.  Massive torches far overhead bathe the room with smokyyellow light.  Scattered about you can be seen a pile of bottles (allof them empty), a nursery of young beanstalks murmuring quietly, a bedof oysters, a bundle of black rods with rusty stars on their ends, anda collection of brass lanterns.  Off to one side a great many dwarvesare sleeping on the floor, snoring loudly.  A sign nearby reads: "Donot disturb the dwarves!"  An immense mirror is hanging against onewall, and stretches to the other end of the room, where various othersundry objects can be glimpsed dimly in the distance.
+
+[Player: sw]
+
+You are at the southwest end of the repository.  To one side is a pitfull of fierce green snakes.  On the other side is a row of smallwicker cages, each of which contains a little sulking bird.  In onecorner is a bundle of black rods with rusty marks on their ends.  Alarge number of velvet pillows are scattered about on the floor.  Avast mirror stretches off to the northeast.  At your feet is a largesteel grate, next to which is a sign which reads, "Treasure vault.Keys in main office."The grate is locked.
+
+[Player: get rod]
+
+OK
+
+[Player: ne]
+
+You're at NE end.
+
+[Player: drop rod]
+
+OK
+
+[Player: sw]
+
+You're at SW end.The grate is locked.
+
+[Player: blast]
+
+There is a loud explosion, and a twenty-foot hole appears in the farwall, burying the dwarves in the rubble.  You march through the holeand find yourself in the main office, where a cheering band offriendly elves carry the conquering adventurer off into the sunset.You scored 350 out of a possible 350 , using 283 turns.
+
+All of adventuredom gives tribute to you, adventurer grandmaster!To achieve the next higher rating would be a neat trick!
+Congratulations!!

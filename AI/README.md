@@ -11,8 +11,10 @@ with the Python interpreter, then verify a complete automated 350-point game.
 The interpreter started as Microsoft BASIC, but **Microsoft BASIC
 compatibility is explicitly a non-goal**. Prioritize the BASIC-PLUS behavior
 needed by the game; existing Microsoft-style behavior is not a guarantee.
-Keep the upstream Adventure source intact and prefer general, tested dialect
-semantics over game-specific workarounds.
+Keep the upstream source in `adventure_pdp11\` intact. The separate
+`adventure_pdp11_patched\` copy contains the documented game-source fix;
+prefer general, tested dialect semantics over game-specific interpreter
+workarounds.
 
 In the walkthrough, **ENTER means press the Enter key**, not type the word
 `ENTER` into the game. Do not copy that instruction into the command script.
@@ -47,7 +49,7 @@ that moves from the starting road into the building.
   retrieves the axe and throws it at a dwarf to escape the pirate's lair.
   At Witt's End it waits for both cave-closing countdowns and declines the
   hint three times; the final sequence moves the second rod before blasting.
-- `adventure_pdp11\walkthrough_350.txt` contains the verified gameplay
+- `walkthrough\walkthrough_350.txt` contains the verified gameplay
   commands and hint answers; the test harness supplies the startup answer
   separately. Changing the route or seed can change random encounters and
   prompt alignment.
@@ -62,11 +64,11 @@ that moves from the starting road into the building.
   game still refuses the narrow tunnel because the count is 4. Later, with
   only the lamp, vase, and pillow carried, the count reaches 7 and the game
   refuses to pick up the eggs. A no-theft control and both consequences are
-  characterized in
-  `tests\test_adventure_pirate.py`. The bug remains unfixed: the user chose
-  to preserve the original source and no general interpreter correction has
-  been shown to fix this handoff. Updating `ADVENT` to save
-  `OTHER%(10%)=HOLDNG%` would require changing the original game.
+  characterized in `tests\test_adventure_pirate.py`. The original game is
+  unchanged. The separate patched `advent.bas` restores `HOLDNG%` from
+  `OTHER%(10%)` on entry and saves it before chaining; focused tests verify
+  correct inventory and passage behavior. The seed-15 route scores 350/350
+  in both versions.
 
 ## Where to look
 
@@ -78,6 +80,10 @@ that moves from the starting road into the building.
 - `adventure_pdp11\advntr.bas`: game loop, commands, travel, and scoring.
 - `adventure_pdp11\advent.txt`: source data for locations, travel, vocabulary,
   objects, and messages. The archive and documentation are in the same folder.
+- `adventure_pdp11_patched\`: separate runnable game source with the pirate
+  handoff fix; generated game data must remain isolated from the original.
+- `walkthrough\`: attributed command file, reproducible run instructions,
+  and prompt-and-response transcript of the patched 350-point run.
 - `tests\test_adventure_startup.py`: the first-five-command, 100-point, and
   oil-door checkpoints; its input hook captures state at each prompt.
 - `tests\test_adventure_pirate.py`: seed-2 pirate handoff, no-theft control,
@@ -146,8 +152,6 @@ BASIC-PLUS semantics; isolate and test any correction.
 
 ## Suggested continuation
 
-Preserve the upstream source and full-walkthrough assertion. If a source
-change is later authorized, reproduce the pirate failure first, fix the
-source handoff, and replace the characterization with assertions for the
-correct inventory and tunnel behavior. Reduce independently demonstrated
-dialect defects to small BASIC regressions.
+Preserve the upstream source, its characterization test, the patched-game
+regressions, and both full-walkthrough assertions. Reduce independently
+demonstrated dialect defects to small BASIC regressions.
