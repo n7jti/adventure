@@ -31,6 +31,72 @@ class PR3ReviewTest(unittest.TestCase):
         finally:
             runtime.execute = original
 
+    def test_chain_target_dim_can_call_multiline_function(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "target.bas").write_text(
+                "10 DIM #1%, A%(FNSIZE%())\n"
+                "20 A%(3%)=7%:RESULT%=A%(3%):END\n"
+                "100 DEF FNSIZE%()\n"
+                "110 FNSIZE%=3%\n"
+                "120 FNEND\n",
+                encoding="utf-8",
+            )
+            runtime = BasicRuntime()
+            runtime.base_dir = root
+            runtime.load('10 CHAIN "target"\n')
+            self.run_bounded(runtime)
+            self.assertEqual(runtime.get("RESULT%"), 7)
+            self.assertEqual(runtime.array_dims["A%"], (4,))
+
+    def test_queued_branch_abandoned_by_nonlocal_function_goto(self):
+        runtime = BasicRuntime()
+        runtime.load(
+            "10 IF 1% THEN GOSUB 100:A%=FNF%():BAD%=1% ELSE END\n"
+            "20 BAD%=2%:END\n"
+            "50 GOOD%=7%:END\n"
+            "100 RETURN\n"
+            "200 DEF FNF%()\n"
+            "210 GOTO 50\n"
+            "220 FNEND\n"
+        )
+        self.run_bounded(runtime)
+        self.assertEqual(runtime.get("GOOD%"), 7)
+        self.assertEqual(runtime.get("BAD%"), 0)
+        self.assertEqual(runtime.branch_resume_stack, [])
+
+    def test_resumed_branch_transfers_start_at_first_target_statement(self):
+        for action, destination in (
+                ("GOTO 40", "40 X%=7%:END\n"),
+                ("GOSUB 40:Y%=8%", "40 X%=7%:RETURN\n")):
+            with self.subTest(action=action):
+                runtime = BasicRuntime()
+                runtime.load(
+                    "10 ON ERROR GOTO 100\n"
+                    f"20 IF 1% THEN A%=1%/0%:{action} ELSE END\n"
+                    "30 END\n"
+                    + destination
+                    + "100 C%=1%:RESUME NEXT\n"
+                )
+                self.run_bounded(runtime)
+                self.assertEqual(runtime.get("X%"), 7)
+                if action.startswith("GOSUB"):
+                    self.assertEqual(runtime.get("Y%"), 8)
+
+    def test_next_in_other_queued_branch_restores_original_loop(self):
+        runtime = BasicRuntime()
+        runtime.load(
+            "10 IF 1% THEN FOR I%=1% TO 3%:GOSUB 100:N%=N%+1%\n"
+            "20 IF 1% THEN GOSUB 100:NEXT I% ELSE END\n"
+            "30 END\n"
+            "100 RETURN\n"
+        )
+        self.run_bounded(runtime)
+        self.assertEqual(runtime.get("N%"), 3)
+        self.assertEqual(runtime.get("I%"), 4)
+        self.assertEqual(runtime.for_stack, [])
+        self.assertEqual(runtime.branch_resume_stack, [])
+
     def test_record_copy_does_not_replace_different_destination_schema(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

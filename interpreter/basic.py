@@ -473,7 +473,7 @@ class BasicRuntime:
             try:
                 self.run(reset=False, ignore_breakpoint=True)
                 function_jump = self.function_jump
-                chain_happened = (self.chain_active
+                chain_happened = ((self.chain_active and not old_chain_active)
                                   or self.chain_generation != old_chain_generation)
                 return self.get(return_name)
             except ChainTransfer:
@@ -484,7 +484,11 @@ class BasicRuntime:
                     del error.basic_branch_resume
                 raise
             finally:
-                chain_happened = chain_happened or self.chain_active
+                chain_happened = (
+                    chain_happened or
+                    (self.chain_active and not old_chain_active) or
+                    self.chain_generation != old_chain_generation
+                )
                 self.trace("function_exit", name=function_name,
                            chained=chain_happened)
                 if not chain_happened or self.chain_target_error:
@@ -508,6 +512,7 @@ class BasicRuntime:
                         self.program, self.lines = old_program, old_lines
                         self.pc = old_lines.index(function_jump)
                         self.current_index = 0
+                        self.jump_generation += 1
                         self.returning = True
                 elif self.chain_target_error:
                     for variable, value in zip(variables, old_values):
@@ -835,6 +840,7 @@ class BasicRuntime:
                     old_pc = self.pc
                     old_jump_generation = self.jump_generation
                     old_return_depth = len(self.return_stack)
+                    old_branch_stack = self.branch_resume_stack
                     self.active_if_return_target = resume.get("return_target")
                     self.branch_execution_active = True
                     steps += 1
@@ -909,8 +915,17 @@ class BasicRuntime:
                             resume["position"] = len(statements)
                     if self.returning:
                         self.returning = False
+                        if self.jump_generation != old_jump_generation:
+                            while (self.branch_resume_stack
+                                   and not self.branch_resume_stack[-1].get("suspended")):
+                                self.branch_resume_stack.pop()
+                            self.current_index = 0
+                            self.resume_index = None
                         continue
                     if self.pc != old_pc or self.jump_generation != old_jump_generation:
+                        if self.branch_resume_stack is not old_branch_stack:
+                            self.current_index = 0
+                            continue
                         if len(self.return_stack) > old_return_depth:
                             resume["suspended"] = True
                             resume["return_depth"] = len(self.return_stack)
@@ -918,6 +933,7 @@ class BasicRuntime:
                             while (self.branch_resume_stack
                                    and not self.branch_resume_stack[-1].get("suspended")):
                                 self.branch_resume_stack.pop()
+                        self.current_index = 0
                         continue
                     continue
             line = self.lines[self.pc]
@@ -1434,7 +1450,7 @@ class BasicRuntime:
             name = str(self.eval(name))
             self.open_file(int(channel), name, "r" if (direction or "INPUT").upper() == "INPUT" else "w")
             return
-        if upper.startswith("CLOSE"):
+        if re.match(r"^CLOSE(?:\s|$)", text, re.I):
             for item in split_csv(text[5:].strip()):
                 self.close_file(int(self.number(self.eval(item))))
             return

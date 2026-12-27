@@ -127,11 +127,11 @@ oriental
 n
 w
 drop lamp
-drop axe
+inventory
 e
 get emerald
 w
-get axe
+inventory
 get lamp
 nw
 s
@@ -141,6 +141,7 @@ e
 get pillow
 w
 w
+get axe
 w
 d
 climb
@@ -190,6 +191,7 @@ e
 nw
 get chest
 get diamonds
+throw axe
 se
 n
 d
@@ -207,7 +209,76 @@ e
 get magazine
 e
 drop magazine
-n
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+no
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+no
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+no
+look
+look
+look
+look
+look
+look
+look
+look
+look
 sw
 get rod
 ne

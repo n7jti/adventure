@@ -13,10 +13,6 @@ FIXTURES = ROOT / "adventure_pdp11"
 
 
 class Adventure350Test(unittest.TestCase):
-    @unittest.skipUnless(
-        os.environ.get("ADVENTURE_RUN_350") == "1",
-        "350-point walkthrough is unfinished; set ADVENTURE_RUN_350=1 to run",
-    )
     def test_350_point_walkthrough(self):
         with tempfile.TemporaryDirectory() as directory:
             workdir = Path(directory)
@@ -35,7 +31,7 @@ class Adventure350Test(unittest.TestCase):
                     "interpreter.basic",
                     str(workdir / "advent.bas"),
                     "--seed",
-                    "1",
+                    "15",
                     "--time",
                     "16:00",
                     "--date",
@@ -49,15 +45,23 @@ class Adventure350Test(unittest.TestCase):
                 timeout=180,
             )
             output = result.stdout + result.stderr
-            self.assertEqual(result.returncode, 0, output[-4000:])
-            self.assertRegex(output, r"350\s+out of\s+(?:a possible\s+)?350|350/350")
-            self.assertRegex(
+            diagnostic = output[-12000:]
+            self.assertEqual(result.returncode, 0, diagnostic)
+            scores = list(re.finditer(
+                r"You scored\s+(\d+)\s+out of a possible\s+(\d+)\b",
                 output,
-                re.compile(
-                    r"(grandmaster|congratulations|adventure is over|well done)",
-                    re.IGNORECASE,
-                ),
+                re.IGNORECASE,
+            ))
+            self.assertEqual(len(scores), 1, diagnostic)
+            self.assertEqual(scores[0].groups(), ("350", "350"), diagnostic)
+            self.assertRegex(
+                output[scores[0].end():],
+                re.compile(r"adventurer grandmaster", re.IGNORECASE),
             )
+            for failure in ("Please answer the question.", "I see no ",
+                            "You can't carry anything more.",
+                            "Sorry, no adventures now.", "Fatal error"):
+                self.assertNotIn(failure, output, diagnostic)
 
 
 if __name__ == "__main__":
