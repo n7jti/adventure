@@ -66,6 +66,14 @@ def split_if_else(action: str) -> tuple[str, str]:
     return action, ""
 
 
+def split_branch_statements(action: str) -> list[str]:
+    parts = split_statements(action)
+    for index, part in enumerate(parts):
+        if re.match(r"^IF\b", part, re.I):
+            return parts[:index] + [":".join(parts[index:])]
+    return parts
+
+
 def mask_quoted_text(text: str) -> str:
     """Replace quoted content so keyword scans only see BASIC syntax."""
     return re.sub(r'"[^"]*"', lambda match: "~" * len(match.group()), text)
@@ -471,6 +479,10 @@ class BasicRuntime:
             except ChainTransfer:
                 chain_happened = True
                 raise
+            except Exception as error:
+                if hasattr(error, "basic_branch_resume"):
+                    del error.basic_branch_resume
+                raise
             finally:
                 chain_happened = chain_happened or self.chain_active
                 self.trace("function_exit", name=function_name,
@@ -780,6 +792,10 @@ class BasicRuntime:
             self.resume_index = None
             self.returning = False
             self.current_index = 0
+            self.branch_resume_stack = []
+            self.branch_error_resume = False
+            self.return_stack = []
+            self.for_stack = []
         self.paused = False
         self.pause_reason = ""
         steps = 0
@@ -824,7 +840,10 @@ class BasicRuntime:
                     steps += 1
                     self.trace("execute", source_line=line, statement_text=statement)
                     try:
-                        self.execute(statement, line, index)
+                        if re.fullmatch(r"\d+", statement.strip()):
+                            self.jump(int(statement.strip()))
+                        else:
+                            self.execute(statement, line, index)
                     except ChainTransfer:
                         if self.in_function:
                             raise
@@ -847,11 +866,30 @@ class BasicRuntime:
                             self.err = 5 if isinstance(error, FileNotFoundError) else 10
                             self.erl = error_line
                             self.error_resume = (old_pc, 0)
-                            self.branch_error_resume = True
-                            if self.branch_resume_stack:
-                                self.branch_resume_stack[-1]["suspended"] = True
+                            nested = getattr(error, "basic_branch_resume", [])
+                            if isinstance(nested, dict):
+                                nested = [nested]
+                            if self.branch_error_resume:
+                                old_base, old_failed = self.branch_error_resume
+                                start = next((i for i, frame in enumerate(
+                                    self.branch_resume_stack) if frame is old_base), None)
+                                end = next((i for i, frame in enumerate(
+                                    self.branch_resume_stack) if frame is old_failed), None)
+                                if start is not None and end is not None and start <= end:
+                                    del self.branch_resume_stack[start:end + 1]
+                            base_position = len(self.branch_resume_stack) - 1
+                            while (base_position > 0 and not
+                                   self.branch_resume_stack[base_position - 1].get("suspended")):
+                                base_position -= 1
+                            base = self.branch_resume_stack[base_position]
+                            resume["suspended"] = False
+                            self.branch_resume_stack.extend(nested)
+                            failed = nested[-1] if nested else resume
+                            failed["suspended"] = True
+                            self.branch_error_resume = (base, failed)
                             self.jump(self.error_handler)
                             self.current_index = 0
+                            self.skip_line = False
                             continue
                         if self.in_function:
                             error.basic_line = error_line
@@ -864,6 +902,11 @@ class BasicRuntime:
                     finally:
                         self.active_if_return_target = None
                         self.branch_execution_active = False
+                    if self.skip_line:
+                        self.skip_line = False
+                        if (self.branch_resume_stack and
+                                self.branch_resume_stack[-1] is resume):
+                            resume["position"] = len(statements)
                     if self.returning:
                         self.returning = False
                         continue
@@ -925,10 +968,19 @@ class BasicRuntime:
                         self.err = 5 if isinstance(error, FileNotFoundError) else 10
                         self.erl = error_line
                         self.error_resume = (old_pc, index)
+                        if self.branch_error_resume:
+                            base, _ = self.branch_error_resume
+                            for position, frame in enumerate(self.branch_resume_stack):
+                                if frame is base:
+                                    del self.branch_resume_stack[position:]
+                                    break
+                            self.branch_error_resume = False
                         branch = getattr(error, "basic_branch_resume", None)
                         if branch is not None:
-                            self.branch_resume_stack.append(branch)
-                            self.branch_error_resume = True
+                            frames = branch if isinstance(branch, list) else [branch]
+                            self.branch_resume_stack.extend(frames)
+                            frames[-1]["suspended"] = True
+                            self.branch_error_resume = (frames[0], frames[-1])
                         self.trace("error_handler", target=self.error_handler,
                                    err=self.err, erl=self.erl)
                         self.jump(self.error_handler)
@@ -1346,15 +1398,25 @@ class BasicRuntime:
             if target and target.upper() != "NEXT":
                 self.jump(int(self.number(self.eval(target))))
                 if self.branch_error_resume:
-                    self.branch_resume_stack.pop()
+                    base, _ = self.branch_error_resume
+                    for position, frame in enumerate(self.branch_resume_stack):
+                        if frame is base:
+                            del self.branch_resume_stack[position:]
+                            break
                     self.branch_error_resume = False
             elif self.branch_error_resume:
-                if self.branch_resume_stack:
-                    resume = self.branch_resume_stack[-1]
+                _, resume = self.branch_error_resume
+                for position, frame in enumerate(self.branch_resume_stack):
+                    if frame is resume:
+                        del self.branch_resume_stack[position + 1:]
+                        break
+                if any(frame is resume for frame in self.branch_resume_stack):
                     if not target:
                         resume["position"] = max(0, resume["position"] - 1)
                     resume["suspended"] = False
                 self.branch_error_resume = False
+                self.resume_index = None
+                self.skip_line = False
                 self.returning = True
             elif self.error_resume is not None:
                 self.pc, self.resume_index = self.error_resume
@@ -1562,6 +1624,13 @@ class BasicRuntime:
                                    if len(sources) == 1 and None not in sources
                                    else None)
                 if source_snapshot is not None:
+                    dimensions = source_snapshot.get("__dims__", {})
+                    destination = self.file_schemas.get(channel, [])
+                    if (set(dimensions) != set(destination) or
+                            any(tuple(dimensions[name]) != self.array_dims.get(
+                                self.canon(name)) for name in destination)):
+                        source_snapshot = None
+                if source_snapshot is not None:
                     self.file_snapshot_overrides[channel] = source_snapshot
                 else:
                     self.file_snapshot_overrides.pop(channel, None)
@@ -1583,8 +1652,7 @@ class BasicRuntime:
             truth = self.number(self.eval(condition)) != 0
             selected = branches[0] if truth else branches[1]
             if selected:
-                branch_statements = ([selected] if re.match(r"^IF\b", selected.strip(), re.I)
-                                     else split_statements(selected))
+                branch_statements = split_branch_statements(selected)
                 remaining = ([] if self.branch_execution_active else
                              self.program[line][index + 1:])
                 has_gosub = any(re.match(
@@ -1618,15 +1686,18 @@ class BasicRuntime:
                             else:
                                 self.execute(branch_statement, line, index)
                         except Exception as error:
-                            if not hasattr(error, "basic_branch_resume"):
-                                error.basic_branch_resume = {
-                                    "statements": branch_statements,
-                                    "position": branch_position + 1,
-                                    "line": line,
-                                    "index": index,
-                                    "return_target": (self.pc, index + 1),
-                                    "suspended": True,
-                                }
+                            nested = getattr(error, "basic_branch_resume", [])
+                            if isinstance(nested, dict):
+                                nested = [nested]
+                            error.basic_branch_resume = [{
+                                "statements": branch_statements,
+                                "position": branch_position + 1,
+                                "line": line,
+                                "index": index,
+                                "return_target": (None if self.branch_execution_active
+                                                  else (self.pc, index + 1)),
+                                "suspended": False,
+                            }] + nested
                             raise
                         if state != (self.pc, self.jump_generation,
                                      self.chain_generation, self.stopped,
@@ -1651,9 +1722,13 @@ class BasicRuntime:
         if match:
             name, start, stop, step = match.groups()
             self.set(name, self.eval(start))
-            self.for_stack.append({"name": self.canon(name), "stop": self.eval(stop),
-                                   "step": self.eval(step) if step else 1.0,
-                                   "pc": self.pc, "index": index})
+            loop = {"name": self.canon(name), "stop": self.eval(stop),
+                    "step": self.eval(step) if step else 1.0,
+                    "pc": self.pc, "index": index}
+            if self.branch_execution_active:
+                loop["branches"] = list(self.branch_resume_stack)
+                loop["branch_position"] = self.branch_resume_stack[-1]["position"]
+            self.for_stack.append(loop)
             return
         if upper.startswith("NEXT"):
             name = text[4:].strip()
@@ -1677,8 +1752,18 @@ class BasicRuntime:
                 self.set(loop["name"], value)
                 keep = value <= loop["stop"] if loop["step"] >= 0 else value >= loop["stop"]
                 if keep:
-                    self.pc = loop["pc"]
-                    self.resume_index = int(loop["index"]) + 1
+                    if "branches" in loop:
+                        frames = loop["branches"]
+                        frames[-1]["position"] = loop["branch_position"]
+                        if not any(frame is frames[-1] for frame in self.branch_resume_stack):
+                            self.branch_resume_stack = list(frames)
+                            self.pc = loop["pc"]
+                            self.current_index = 0
+                            self.resume_index = None
+                            self.jump_generation += 1
+                    else:
+                        self.pc = loop["pc"]
+                        self.resume_index = int(loop["index"]) + 1
                 else:
                     self.for_stack.pop()
             return
@@ -1700,10 +1785,15 @@ class BasicRuntime:
         if upper == "RETURN":
             return_depth = len(self.return_stack)
             self.pc, self.resume_index = self.return_stack.pop()
+            while (self.branch_resume_stack and
+                   not self.branch_resume_stack[-1].get("suspended")):
+                self.branch_resume_stack.pop()
             if (self.branch_resume_stack
                     and self.branch_resume_stack[-1].get("return_depth") == return_depth):
                 self.branch_resume_stack[-1]["suspended"] = False
                 self.branch_resume_stack[-1].pop("return_depth", None)
+                self.resume_index = None
+                self.current_index = 0
             self.returning = True
             return
         if upper in ("END", "STOP"):

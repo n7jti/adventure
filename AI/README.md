@@ -21,11 +21,8 @@ that moves from the starting road into the building.
 
 ## Checkpoint
 
-- PR #2 was squash-merged into `main`. Review-fix work continues on
-  `dev/basic-plus-review-fixes` in PR #3. The 350-point work is on
-  `dev/basic-plus-350-walkthrough`, based on PR #3 commit `18d941c`.
-  PR #3 was still open at this checkpoint; merge its updated `main` after it
-  lands, without losing either branch's changes.
+- PR #3 was squash-merged into `main` at `ff7e0d3`. Its review fixes have
+  been merged into the 350-point branch, `dev/basic-plus-350-walkthrough`.
 - The 15 unresolved review threads on PR #2 were reproduced and addressed
   locally with regression tests. GitHub thread status has not been changed.
 - Further review covered `RESUME NEXT`, failed and expression-targeted
