@@ -99,6 +99,17 @@ class BasicPlusRegressionTest(unittest.TestCase):
             self.assertEqual((Path(directory) / "records.dat").read_bytes(),
                              b"OK  ")
 
+    def test_close_prefixed_variables_are_assignments(self):
+        runtime = BasicRuntime()
+        runtime.load(
+            '10 CLOSED%=-1%:CLOSE%=7%:CLOSED$="yes"\n'
+            "20 END\n"
+        )
+        runtime.run()
+        self.assertEqual(runtime.get("CLOSED%"), -1)
+        self.assertEqual(runtime.get("CLOSE%"), 7)
+        self.assertEqual(runtime.get("CLOSED$"), "yes")
+
     def test_modifier_keywords_inside_strings_are_ignored(self):
         output = io.StringIO()
         runtime = BasicRuntime(stdout=output)
@@ -109,6 +120,32 @@ class BasicPlusRegressionTest(unittest.TestCase):
         runtime.run()
         self.assertEqual(
             output.getvalue(), "READY IF NEEDED FOR TOMORROW UNTIL THEN\n")
+
+    def test_conditional_modifiers_preserve_quoted_assignment(self):
+        for outer, inner, expected in ((0, 1, ""), (1, 0, ""), (1, 1, "POUR IF READY")):
+            with self.subTest(outer=outer, inner=inner):
+                runtime = BasicRuntime()
+                runtime.load(
+                    '10 IF A% THEN B$="POUR IF READY" IF C%\n'
+                    '20 D$="KEEP FOR NOW" UNLESS C%\n'
+                    "30 END\n"
+                )
+                runtime.set("A%", outer)
+                runtime.set("C%", inner)
+                runtime.run()
+                self.assertEqual(runtime.get("B$"), expected)
+                self.assertEqual(runtime.get("D$"), "" if inner else "KEEP FOR NOW")
+
+    def test_loop_modifiers_preserve_quoted_output(self):
+        output = io.StringIO()
+        runtime = BasicRuntime(stdout=output)
+        runtime.load(
+            '10 PRINT "ONE FOR ALL" FOR I%=1% TO 2%\n'
+            '20 PRINT "DONE UNTIL NOW" UNTIL 1%\n'
+            "30 END\n"
+        )
+        runtime.run()
+        self.assertEqual(output.getvalue(), "ONE FOR ALL\nONE FOR ALL\nDONE UNTIL NOW\n")
 
     def test_modifier_loops_stop_after_control_transfers(self):
         cases = (

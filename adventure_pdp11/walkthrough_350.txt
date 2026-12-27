@@ -89,7 +89,7 @@ w
 fork
 ne
 e
-get spice
+get spices
 fork
 w
 w
@@ -115,7 +115,7 @@ u
 n
 plugh
 drop chain
-drop spice
+drop spices
 drop trident
 drop pearl
 plugh
@@ -127,11 +127,11 @@ oriental
 n
 w
 drop lamp
-drop axe
+inventory
 e
 get emerald
 w
-get axe
+inventory
 get lamp
 nw
 s
@@ -141,6 +141,7 @@ e
 get pillow
 w
 w
+get axe
 w
 d
 climb
@@ -176,7 +177,7 @@ d
 w
 wave rod
 w
-get diamond
+get diamonds
 w
 s
 e
@@ -189,7 +190,8 @@ n
 e
 nw
 get chest
-get diamond
+get diamonds
+throw axe
 se
 n
 d
@@ -197,7 +199,7 @@ debris
 xyzzy
 drop rod
 drop chest
-drop diamond
+drop diamonds
 plugh
 s
 d
@@ -207,7 +209,76 @@ e
 get magazine
 e
 drop magazine
-n
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+no
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+no
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+look
+no
+look
+look
+look
+look
+look
+look
+look
+look
+look
 sw
 get rod
 ne

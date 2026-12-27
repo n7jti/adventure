@@ -152,6 +152,54 @@ class AdventureStartupTest(unittest.TestCase):
             finally:
                 runtime.close_all_files()
 
+    def test_walkthrough_oils_door(self):
+        route = (FIXTURES / "walkthrough_350.txt").read_text(
+            encoding="utf-8"
+        ).splitlines()
+        route = route[:route.index("oil door") + 1]
+        with tempfile.TemporaryDirectory() as directory:
+            workdir = Path(directory)
+            for name in ("advent.bas", "advntr.bas", "advent.txt"):
+                shutil.copy2(FIXTURES / name, workdir / name)
+            commands = CheckpointInput(["n", *route])
+            output = io.StringIO()
+            runtime = BasicRuntime(stdin=commands, stdout=output)
+            commands.runtime = runtime
+            runtime.base_dir = workdir
+            runtime.source_name = str(workdir / "advent.bas")
+            runtime.clock_date = datetime.date(1978, 1, 3)
+            runtime.clock_seconds = 16 * 60 * 60
+            runtime.fixed_seed = 2
+            runtime.rng.seed(2)
+            runtime.load((workdir / "advent.bas").read_text(
+                encoding="utf-8", errors="replace"
+            ))
+            try:
+                try:
+                    runtime.run(max_steps=250000)
+                except CheckpointReached:
+                    pass
+                except Exception as error:
+                    self.fail(f"Game failed: {error!r}\n{output.getvalue()}")
+                else:
+                    self.fail(f"Game ended before the next prompt\n{output.getvalue()}")
+                text = output.getvalue()
+                diagnostic = f"Prompt states: {commands.states!r}\nTranscript:\n{text}"
+                self.assertEqual(len(commands.states), len(route) + 2, diagnostic)
+                self.assertEqual(
+                    [state["turns"] for state in commands.states[1:]],
+                    list(range(len(route) + 1)),
+                    diagnostic,
+                )
+                self.assertEqual(commands.states[-1]["source"], "advntr.bas", diagnostic)
+                self.assertEqual(commands.states[-1]["location"], 94, diagnostic)
+                self.assertEqual(runtime.eval("PROP%(DOOR%)"), 1, diagnostic)
+                self.assertEqual(runtime.get("NUMDIE%"), 0, diagnostic)
+                self.assertIn("The oil has freed up the hinges", text, diagnostic)
+                self.assertNotIn("Sorry, no adventures now.", text, diagnostic)
+            finally:
+                runtime.close_all_files()
+
 
 if __name__ == "__main__":
     unittest.main()
