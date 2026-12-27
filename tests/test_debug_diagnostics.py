@@ -8,6 +8,30 @@ from interpreter.basic import BasicRuntime, debug_cli
 
 
 class DebugDiagnosticsTest(unittest.TestCase):
+    def test_debugger_reports_pending_if_branch_statement(self):
+        runtime = BasicRuntime()
+        runtime.load(
+            "10 IF 1% THEN A%=1%:GOSUB 100:B%=2%\n"
+            "20 END\n"
+            "100 RETURN\n"
+        )
+        runtime.step()
+        self.assertEqual(runtime.location(), (10, 0))
+        self.assertIn("A%=1%", runtime.debug_where())
+        self.assertIn("A%", runtime.debug_ast())
+        runtime.step()
+        self.assertEqual(runtime.location(), (10, 0))
+        self.assertIn("GOSUB 100", runtime.debug_where())
+
+    def test_debugger_set_accepts_integer_scalar_and_array(self):
+        runtime = BasicRuntime()
+        runtime.load("10 DIM A%(2%)\n20 END\n")
+        runtime.run()
+        runtime.debug_set("SCORE%", "5.9")
+        runtime.debug_set("A%(1%)", "-3.8")
+        self.assertEqual(runtime.get("SCORE%"), 5)
+        self.assertEqual(runtime.arrays["A%"][(1,)], -3)
+
     def test_trace_records_execution_and_jumps(self):
         runtime = BasicRuntime()
         runtime.enable_trace(limit=20)
