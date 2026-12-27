@@ -201,6 +201,67 @@ def expression_ast(text: str) -> AstNode:
     return tree
 
 
+def split_chain_arguments(text: str) -> tuple[str, str | None]:
+    """Separate a CHAIN filename expression from an optional line expression."""
+    text = text.strip()
+
+    def valid(expression: str) -> bool:
+        try:
+            expression_ast(expression)
+            return True
+        except SyntaxError:
+            return False
+
+    if valid(text):
+        return text, None
+    quoted = False
+    depth = 0
+    for position, char in enumerate(text):
+        if char == '"':
+            quoted = not quoted
+        elif not quoted and char == "(":
+            depth += 1
+        elif not quoted and char == ")":
+            depth -= 1
+        elif not quoted and depth == 0 and char.isspace():
+            filename = text[:position].strip()
+            line = text[position:].strip()
+            line = re.sub(r"^LIN%?\s+", "", line, count=1, flags=re.I)
+            if filename and line and valid(filename) and valid(line):
+                return filename, line
+    raise SyntaxError("invalid CHAIN arguments: %s" % text)
+
+
+def split_input_fields(text: str) -> list[str]:
+    """Split an INPUT record without losing empty or quoted comma fields."""
+    fields = []
+    start = 0
+    quoted = False
+    field_start = True
+    position = 0
+    while position < len(text):
+        char = text[position]
+        if quoted and char == '"':
+            if position + 1 < len(text) and text[position + 1] == '"':
+                position += 1
+            else:
+                quoted = False
+        elif not quoted and field_start and char == '"':
+            quoted = True
+            field_start = False
+        elif char == "," and not quoted:
+            fields.append(text[start:position].strip())
+            start = position + 1
+            field_start = True
+        elif not quoted and not char.isspace():
+            field_start = False
+        position += 1
+    if quoted:
+        raise SyntaxError("unterminated quoted input field")
+    fields.append(text[start:].strip())
+    return fields
+
+
 def statement_ast(statement: str) -> AstNode:
     """Build a useful, intentionally compact AST for one debugger statement."""
 

@@ -22,13 +22,13 @@ from typing import Callable, TextIO
 
 try:
     from .syntax import (
-        AstNode, PRECEDENCE, Token, expression_ast, lex, split_csv,
-        split_statements, statement_ast,
+        AstNode, PRECEDENCE, Token, expression_ast, lex, split_chain_arguments,
+        split_csv, split_input_fields, split_statements, statement_ast,
     )
 except ImportError:  # Supports direct execution: python interpreter/basic.py
     from syntax import (  # type: ignore
-        AstNode, PRECEDENCE, Token, expression_ast, lex, split_csv,
-        split_statements, statement_ast,
+        AstNode, PRECEDENCE, Token, expression_ast, lex, split_chain_arguments,
+        split_csv, split_input_fields, split_statements, statement_ast,
     )
 
 
@@ -66,9 +66,21 @@ def split_if_else(action: str) -> tuple[str, str]:
     return action, ""
 
 
+def split_branch_statements(action: str) -> list[str]:
+    parts = split_statements(action)
+    for index, part in enumerate(parts):
+        if re.match(r"^IF\b", part, re.I):
+            return parts[:index] + [":".join(parts[index:])]
+    return parts
+
+
 def mask_quoted_text(text: str) -> str:
     """Replace quoted content so keyword scans only see BASIC syntax."""
     return re.sub(r'"[^"]*"', lambda match: " " * len(match.group()), text)
+
+
+class ChainTransfer(Exception):
+    """Internal control transfer for CHAIN unwinding expression/function frames."""
 
 
 class ExpressionParser:
@@ -197,6 +209,7 @@ class BasicRuntime:
         self.record_buffers: dict[int, bytearray] = {}
         self.record_output_channels: set[int] = set()
         self.record_widths: dict[int, int] = {}
+        self.record_field_sources: dict[str, int] = {}
         self.shared_state: dict[str, object] = {}
         self.program: dict[int, list[str]] = {}
         self.lines: list[int] = []
@@ -210,6 +223,7 @@ class BasicRuntime:
 
     def _reset_execution_state(self):
         self.vars: dict[str, object] = {}
+        self.record_field_sources.clear()
         self.arrays: dict[str, dict[tuple[int, ...], object]] = {}
         self.array_dims: dict[str, tuple[int, ...]] = {}
         self.data_pos = 0
@@ -238,6 +252,11 @@ class BasicRuntime:
         self.in_function = False
         self.function_jump: int | None = None
         self.jump_generation = 0
+        self.branch_resume_stack: list[dict[str, object]] = []
+        self.active_if_return_target: tuple[int, int] | None = None
+        self.branch_execution_active = False
+        self.branch_error_resume = False
+        self.chain_target_error = False
 
     def enable_trace(self, sink=None, limit: int = 2000) -> None:
         if isinstance(sink, int) and limit == 2000:
@@ -344,10 +363,6 @@ class BasicRuntime:
         if name.upper() == "ERL":
             return float(self.erl)
         key = self.canon(name)
-        if key not in self.vars and len(key) <= 2:
-            matches = [candidate for candidate in self.vars if candidate.startswith(key)]
-            if len(matches) == 1:
-                return self.vars[matches[0]]
         if key not in self.vars:
             self.vars[key] = "" if name.endswith("$") else (0 if name.endswith("%") else 0.0)
         return self.vars[key]
@@ -356,12 +371,15 @@ class BasicRuntime:
         if name.upper() in ("ERR", "ERL"):
             raise NameError("read-only system variable: %s" % name)
         key = self.canon(name)
+        self.record_field_sources.pop(key, None)
+        self.vars[key] = self.convert_value(key, value)
+
+    def convert_value(self, name: str, value):
         if name.endswith("$"):
-            self.vars[key] = str(value)
-        elif name.endswith("%"):
-            self.vars[key] = int(self.number(value))
-        else:
-            self.vars[key] = self.number(value)
+            return str(value)
+        if name.endswith("%"):
+            return int(self.number(value))
+        return self.number(value)
 
     def array_indexes(self, name: str, indexes: list) -> tuple[int, ...]:
         key = self.canon(name)
@@ -375,17 +393,9 @@ class BasicRuntime:
             if not math.isfinite(numeric_index) or not numeric_index.is_integer():
                 raise IndexError("array index must be an integer")
             coords.append(int(numeric_index))
-        for position, (index, size) in enumerate(zip(coords, self.array_dims[key])):
-            if index < 0 and len(coords) == 1:
-                coords[position] = 0
-                index = 0
-            if index < 0:
+        for index, size in zip(coords, self.array_dims[key]):
+            if index < 0 or index >= size:
                 raise IndexError("array index out of range")
-            if index >= size:
-                if len(coords) == 1:
-                    self.array_dims[key] = (index + 1,)
-                else:
-                    raise IndexError("array index out of range")
         return tuple(coords)
 
     def get_array(self, name: str, indexes: list):
@@ -434,6 +444,12 @@ class BasicRuntime:
             old_function_jump = self.function_jump
             old_jump_generation = self.jump_generation
             old_chain_generation = self.chain_generation
+            old_chain_active = self.chain_active
+            old_branch_state = (
+                self.branch_resume_stack, self.active_if_return_target,
+                self.branch_execution_active, self.branch_error_resume,
+                self.resume_index, self.returning, self.skip_line,
+            )
             old_values = [self.get(variable) for variable in variables]
             for variable, value in zip(variables, args):
                 self.set(variable, value)
@@ -445,16 +461,37 @@ class BasicRuntime:
             self.for_stack = []
             self.in_function = True
             self.function_jump = None
+            self.branch_resume_stack = []
+            self.active_if_return_target = None
+            self.branch_execution_active = False
+            self.branch_error_resume = False
+            self.resume_index = None
+            self.returning = False
+            self.skip_line = False
             function_jump = None
             chain_happened = False
             try:
                 self.run(reset=False, ignore_breakpoint=True)
                 function_jump = self.function_jump
-                chain_happened = self.chain_generation != old_chain_generation
+                chain_happened = (self.chain_active
+                                  or self.chain_generation != old_chain_generation)
                 return self.get(return_name)
+            except ChainTransfer:
+                chain_happened = True
+                raise
+            except Exception as error:
+                if hasattr(error, "basic_branch_resume"):
+                    del error.basic_branch_resume
+                raise
             finally:
+                chain_happened = chain_happened or self.chain_active
                 self.trace("function_exit", name=function_name,
                            chained=chain_happened)
+                if not chain_happened or self.chain_target_error:
+                    (self.branch_resume_stack, self.active_if_return_target,
+                     self.branch_execution_active, self.branch_error_resume,
+                     self.resume_index, self.returning,
+                     self.skip_line) = old_branch_state
                 if not chain_happened:
                     for variable, value in zip(variables, old_values):
                         self.set(variable, value)
@@ -465,14 +502,30 @@ class BasicRuntime:
                     self.stopped = old_stopped
                     self.function_jump = old_function_jump
                     self.jump_generation = old_jump_generation
+                    self.chain_generation = old_chain_generation
+                    self.chain_active = old_chain_active
                     if function_jump is not None and function_jump in old_program:
                         self.program, self.lines = old_program, old_lines
                         self.pc = old_lines.index(function_jump)
                         self.current_index = 0
                         self.returning = True
-                else:
-                    self.chain_active = False
+                elif self.chain_target_error:
+                    for variable, value in zip(variables, old_values):
+                        self.set(variable, value)
+                    self.program, self.lines = old_program, old_lines
+                    self.pc, self.current_index = old_pc, old_index
+                    self.return_stack, self.for_stack = old_return, old_for
                     self.in_function = old_in_function
+                    self.stopped = old_stopped
+                    self.function_jump = old_function_jump
+                    self.jump_generation = old_jump_generation
+                    self.chain_generation = old_chain_generation
+                    self.chain_active = old_chain_active
+                    self.chain_target_error = False
+                else:
+                    self.chain_active = old_in_function
+                    self.in_function = old_in_function
+                    self.stopped = False
         formula_name = next(
             (key for key in self.functions if key.rstrip("%$") == name), None)
         if formula_name is not None:
@@ -481,7 +534,12 @@ class BasicRuntime:
             for variable, value in zip(variables, args):
                 self.set(variable, value)
             try:
-                return self.eval(formula)
+                value = self.eval(formula)
+                if return_name.endswith("%"):
+                    return int(self.number(value))
+                if return_name.endswith("$"):
+                    return str(value)
+                return value
             finally:
                 for variable, value in zip(variables, old):
                     self.set(variable, value)
@@ -734,10 +792,134 @@ class BasicRuntime:
             self.resume_index = None
             self.returning = False
             self.current_index = 0
+            self.branch_resume_stack = []
+            self.branch_error_resume = False
+            self.return_stack = []
+            self.for_stack = []
         self.paused = False
         self.pause_reason = ""
         steps = 0
-        while self.pc < len(self.lines) and not self.stopped:
+        while (not self.stopped and
+               (self.pc < len(self.lines) or
+                (self.branch_resume_stack and
+                 not self.branch_resume_stack[-1].get("suspended")))):
+            if self.branch_resume_stack:
+                resume = self.branch_resume_stack[-1]
+                if resume.get("suspended"):
+                    pass
+                else:
+                    statements = resume["statements"]
+                    position = resume["position"]
+                    if position >= len(statements):
+                        self.branch_resume_stack.pop()
+                        return_target = resume.get("return_target")
+                        if isinstance(return_target, tuple):
+                            target_pc, target_index = return_target
+                            if target_pc < len(self.lines):
+                                self.pc = target_pc
+                                self.current_index = target_index
+                                self.resume_index = None
+                                self.jump_generation += 1
+                            else:
+                                self.pc = len(self.lines)
+                                self.current_index = 0
+                        continue
+                    if max_steps is not None and steps >= max_steps:
+                        self.paused = True
+                        self.pause_reason = "single-step"
+                        return
+                    statement = statements[position]
+                    resume["position"] = position + 1
+                    line = resume["line"]
+                    index = resume["index"]
+                    old_pc = self.pc
+                    old_jump_generation = self.jump_generation
+                    old_return_depth = len(self.return_stack)
+                    self.active_if_return_target = resume.get("return_target")
+                    self.branch_execution_active = True
+                    steps += 1
+                    self.trace("execute", source_line=line, statement_text=statement)
+                    try:
+                        if re.fullmatch(r"\d+", statement.strip()):
+                            self.jump(int(statement.strip()))
+                        else:
+                            self.execute(statement, line, index)
+                    except ChainTransfer:
+                        if self.in_function:
+                            raise
+                        self.stopped = False
+                        self.in_function = False
+                        self.return_stack = []
+                        self.for_stack = []
+                        self.branch_resume_stack = []
+                        self.returning = False
+                        continue
+                    except Exception as error:
+                        self.last_error_detail = "line %d: %s: %s" % (
+                            line, statement, error)
+                        self.trace("error", error=repr(error),
+                                   detail=self.last_error_detail)
+                        error_line = getattr(error, "basic_line", line)
+                        error_statement = getattr(error, "basic_statement", statement)
+                        if (not self.in_function and self.error_handler is not None
+                                and self.error_handler in self.program):
+                            self.err = 5 if isinstance(error, FileNotFoundError) else 10
+                            self.erl = error_line
+                            self.error_resume = (old_pc, 0)
+                            nested = getattr(error, "basic_branch_resume", [])
+                            if isinstance(nested, dict):
+                                nested = [nested]
+                            if self.branch_error_resume:
+                                old_base, old_failed = self.branch_error_resume
+                                start = next((i for i, frame in enumerate(
+                                    self.branch_resume_stack) if frame is old_base), None)
+                                end = next((i for i, frame in enumerate(
+                                    self.branch_resume_stack) if frame is old_failed), None)
+                                if start is not None and end is not None and start <= end:
+                                    del self.branch_resume_stack[start:end + 1]
+                            base_position = len(self.branch_resume_stack) - 1
+                            while (base_position > 0 and not
+                                   self.branch_resume_stack[base_position - 1].get("suspended")):
+                                base_position -= 1
+                            base = self.branch_resume_stack[base_position]
+                            resume["suspended"] = False
+                            self.branch_resume_stack.extend(nested)
+                            failed = nested[-1] if nested else resume
+                            failed["suspended"] = True
+                            self.branch_error_resume = (base, failed)
+                            self.jump(self.error_handler)
+                            self.current_index = 0
+                            self.skip_line = False
+                            continue
+                        if self.in_function:
+                            error.basic_line = error_line
+                            error.basic_statement = error_statement
+                            raise
+                        raise RuntimeError(
+                            "line %d: %s: %s" % (
+                                error_line, error_statement, error)
+                        ) from error
+                    finally:
+                        self.active_if_return_target = None
+                        self.branch_execution_active = False
+                    if self.skip_line:
+                        self.skip_line = False
+                        if (self.branch_resume_stack and
+                                self.branch_resume_stack[-1] is resume):
+                            resume["position"] = len(statements)
+                    if self.returning:
+                        self.returning = False
+                        continue
+                    if self.pc != old_pc or self.jump_generation != old_jump_generation:
+                        if len(self.return_stack) > old_return_depth:
+                            resume["suspended"] = True
+                            resume["return_depth"] = len(self.return_stack)
+                        else:
+                            while (self.branch_resume_stack
+                                   and not self.branch_resume_stack[-1].get("suspended")):
+                                self.branch_resume_stack.pop()
+                        continue
+                    continue
             line = self.lines[self.pc]
             if (not ignore_breakpoint and self.current_index == 0
                     and line in self.breakpoints):
@@ -751,11 +933,27 @@ class BasicRuntime:
             jumped = False
             while index < len(statements) and not self.stopped:
                 self.current_index = index
+                if max_steps is not None and steps >= max_steps:
+                    self.paused = True
+                    self.pause_reason = "single-step"
+                    return
                 old_pc = self.pc
                 old_jump_generation = self.jump_generation
+                steps += 1
                 self.trace("execute", source_line=line, statement_text=statements[index])
                 try:
                     self.execute(statements[index], line, index)
+                except ChainTransfer:
+                    if self.in_function:
+                        raise
+                    self.stopped = False
+                    self.in_function = False
+                    self.return_stack = []
+                    self.for_stack = []
+                    self.branch_resume_stack = []
+                    self.returning = False
+                    jumped = True
+                    break
                 except Exception as error:
                     self.last_error_detail = "line %d: %s: %s" % (
                         line, statements[index], error)
@@ -769,7 +967,20 @@ class BasicRuntime:
                             and self.error_handler in self.program):
                         self.err = 5 if isinstance(error, FileNotFoundError) else 10
                         self.erl = error_line
-                        self.error_resume = (old_pc, index + 1)
+                        self.error_resume = (old_pc, index)
+                        if self.branch_error_resume:
+                            base, _ = self.branch_error_resume
+                            for position, frame in enumerate(self.branch_resume_stack):
+                                if frame is base:
+                                    del self.branch_resume_stack[position:]
+                                    break
+                            self.branch_error_resume = False
+                        branch = getattr(error, "basic_branch_resume", None)
+                        if branch is not None:
+                            frames = branch if isinstance(branch, list) else [branch]
+                            self.branch_resume_stack.extend(frames)
+                            frames[-1]["suspended"] = True
+                            self.branch_error_resume = (frames[0], frames[-1])
                         self.trace("error_handler", target=self.error_handler,
                                    err=self.err, erl=self.erl)
                         self.jump(self.error_handler)
@@ -802,16 +1013,6 @@ class BasicRuntime:
                     self.skip_line = False
                     break
                 index += 1
-                steps += 1
-                if max_steps is not None and steps >= max_steps:
-                    if index < len(statements):
-                        self.current_index = index
-                    else:
-                        self.pc += 1
-                        self.current_index = 0
-                    self.paused = True
-                    self.pause_reason = "single-step"
-                    return
             if not jumped:
                 self.pc += 1
                 self.current_index = 0
@@ -823,7 +1024,19 @@ class BasicRuntime:
     def step(self):
         self.run(reset=False, max_steps=1, ignore_breakpoint=True)
 
+    def pending_branch_statement(self):
+        if self.branch_resume_stack:
+            branch = self.branch_resume_stack[-1]
+            if not branch.get("suspended"):
+                position = branch["position"] - int(self.branch_execution_active)
+                if 0 <= position < len(branch["statements"]):
+                    return branch["line"], branch["index"], branch["statements"][position]
+        return None
+
     def location(self) -> tuple[int | None, int]:
+        branch = self.pending_branch_statement()
+        if branch is not None:
+            return branch[0], branch[1]
         if self.pc >= len(self.lines):
             return None, self.current_index
         return self.lines[self.pc], self.current_index
@@ -832,7 +1045,9 @@ class BasicRuntime:
         line, index = self.location()
         if line is None:
             return "program stopped"
-        statement = self.program[line][index] if index < len(self.program[line]) else ""
+        branch = self.pending_branch_statement()
+        statement = (branch[2] if branch is not None else
+                     self.program[line][index] if index < len(self.program[line]) else "")
         return ("line %d statement %d: %s\nGOSUB stack: %s\nFOR stack: %s"
                 % (line, index, statement, self.return_stack, self.for_stack))
 
@@ -870,10 +1085,10 @@ class BasicRuntime:
             name, index_text = array_match.groups()
             key = self.canon(name)
             coords = self.array_indexes(name, [self.eval(part) for part in split_csv(index_text)])
-            self.arrays[key][coords] = str(value) if name.endswith("$") else self.number(value)
+            self.arrays[key][coords] = self.convert_value(key, value)
             return "%s%s = %r" % (name, coords, self.arrays[key][coords])
 
-        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*\$?", target):
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*[%$]?", target):
             raise SyntaxError("invalid SET target: %s" % target)
         self.set(target, value)
         return "%s = %r" % (target, self.get(target))
@@ -882,7 +1097,8 @@ class BasicRuntime:
         line, index = self.location()
         if line is None:
             return "(program stopped)"
-        statement = self.program[line][index]
+        branch = self.pending_branch_statement()
+        statement = branch[2] if branch is not None else self.program[line][index]
         return "line %d statement %d\n%s" % (line, index, statement_ast(statement).render())
 
     def debug_list(self, line: int | None = None) -> str:
@@ -902,7 +1118,7 @@ class BasicRuntime:
         name = re.sub(r"<\d+>$", "", name)
         original = Path(name)
         path = original if original.is_absolute() else self.base_dir / original
-        if not path.exists() and not original.is_absolute():
+        if not path.exists() and not original.is_absolute() and path.parent.is_dir():
             folded = path.name.casefold()
             matches = [item for item in path.parent.iterdir()
                        if item.name.casefold() == folded]
@@ -981,6 +1197,10 @@ class BasicRuntime:
         self.record_widths.pop(channel, None)
         self.file_snapshots.pop(channel, None)
         self.record_fields.pop(channel, None)
+        self.record_field_sources = {
+            variable: source for variable, source in self.record_field_sources.items()
+            if source != channel
+        }
 
     def close_all_files(self) -> None:
         for channel in list(self.files):
@@ -1073,7 +1293,7 @@ class BasicRuntime:
         self.trace("input", channel=channel, line_input=line_input, value=line)
         if line_input:
             return [line]
-        return [item.strip() for item in line.split(",")]
+        return split_input_fields(line)
 
     def execute_modifier(self, text: str, line: int, index: int) -> bool:
         masked = mask_quoted_text(text)
@@ -1175,10 +1395,33 @@ class BasicRuntime:
             return
         if upper.startswith("RESUME"):
             target = text[6:].strip()
-            if target:
+            if target and target.upper() != "NEXT":
                 self.jump(int(self.number(self.eval(target))))
+                if self.branch_error_resume:
+                    base, _ = self.branch_error_resume
+                    for position, frame in enumerate(self.branch_resume_stack):
+                        if frame is base:
+                            del self.branch_resume_stack[position:]
+                            break
+                    self.branch_error_resume = False
+            elif self.branch_error_resume:
+                _, resume = self.branch_error_resume
+                for position, frame in enumerate(self.branch_resume_stack):
+                    if frame is resume:
+                        del self.branch_resume_stack[position + 1:]
+                        break
+                if any(frame is resume for frame in self.branch_resume_stack):
+                    if not target:
+                        resume["position"] = max(0, resume["position"] - 1)
+                    resume["suspended"] = False
+                self.branch_error_resume = False
+                self.resume_index = None
+                self.skip_line = False
+                self.returning = True
             elif self.error_resume is not None:
                 self.pc, self.resume_index = self.error_resume
+                if target:
+                    self.resume_index += 1
                 self.returning = True
             return
         if upper.startswith("OPEN"):
@@ -1188,8 +1431,7 @@ class BasicRuntime:
             if not match:
                 raise SyntaxError(text)
             name, direction, channel = match.groups()
-            if not name.strip().startswith('"'):
-                name = str(self.eval(name))
+            name = str(self.eval(name))
             self.open_file(int(channel), name, "r" if (direction or "INPUT").upper() == "INPUT" else "w")
             return
         if upper.startswith("CLOSE"):
@@ -1209,34 +1451,65 @@ class BasicRuntime:
                     snapshot.unlink()
             return
         if re.match(r"^CHAIN(?:\s|$)", upper):
-            match = re.match(r"CHAIN\s+(\S+)(?:\s+(.+))?$", text, re.I)
-            if not match:
-                raise SyntaxError(text)
-            target, target_line = match.groups()
-            if target_line and re.match(r"^LIN%?\s+", target_line, re.I):
-                target_line = re.sub(r"^LIN%?\s+", "", target_line, count=1,
-                                     flags=re.I)
-            if not target.strip().startswith('"'):
-                target = str(self.eval(target))
-            target = target.strip().strip('"')
+            target, target_line = split_chain_arguments(text[5:])
+            target = str(self.eval(target))
+            line_number = (int(self.number(self.eval(target_line)))
+                           if target_line else None)
             target_path = Path(target)
             if target_path.suffix.lower() != ".bas":
                 target = str(target_path.with_suffix(".bas"))
             path = self.resolve_path(target)
             self.trace("chain", target=str(path), target_line=target_line,
                        source=self.source_name)
+            old_source_name = self.source_name
             self.source_name = str(path)
-            with open(path, encoding="utf-8", errors="replace") as handle:
-                self.load(handle.read(), preserve_state=True)
             self.chain_active = True
-            self.chain_generation += 1
-            if target_line:
-                self.jump(int(self.number(self.eval(target_line))))
+            self.chain_target_error = False
+            previous = (
+                self.program, self.lines, self.data, self.data_pos,
+                self.functions, self.function_programs, self.arrays.copy(),
+                self.array_dims.copy(), self.file_schemas.copy(), self.vars.copy(),
+                self.record_field_sources.copy(),
+            )
+            self.program, self.data = {}, []
+            self.functions, self.function_programs = {}, {}
+            try:
+                with open(path, encoding="utf-8", errors="replace") as handle:
+                    source = handle.read()
+                self.load(source, preserve_state=True)
+                if line_number is not None and line_number not in self.program:
+                    raise RuntimeError("undefined line %d" % line_number)
+            except Exception:
+                (self.program, self.lines, self.data, self.data_pos,
+                 self.functions, self.function_programs, self.arrays,
+                 self.array_dims, self.file_schemas, self.vars,
+                 self.record_field_sources) = previous
+                self.source_name = old_source_name
+                self.chain_target_error = self.in_function
+                if not self.in_function:
+                    self.chain_active = False
+                raise
+            self.stopped = False
+            self.return_stack = []
+            self.for_stack = []
+            self.resume_index = None
+            self.returning = False
+            self.branch_resume_stack = []
+            self.active_if_return_target = None
+            self.branch_execution_active = False
+            self.branch_error_resume = False
+            if line_number is not None:
+                self.jump(line_number)
             elif self.lines:
                 self.jump(self.lines[0])
             else:
                 self.pc = 0
                 self.jump_generation += 1
+            self.current_index = 0
+            self.chain_generation += 1
+            if self.in_function:
+                raise ChainTransfer()
+            self.chain_active = False
             return
         match = re.match(r"INPUT\s+(?:LINE\s+)?#\s*(\d+)%?\s*,\s*(.*)$", text, re.I)
         if match:
@@ -1282,10 +1555,9 @@ class BasicRuntime:
                 dimensions = self.array_dims.get(self.canon(target))
                 if dimensions is None:
                     raise NameError("array not DIM'd: %s" % target)
-                count = min(
-                    math.prod(max(0, size - 1) for size in dimensions),
-                    max(0, len(self.data) - self.data_pos),
-                )
+                count = math.prod(max(0, size - 1) for size in dimensions)
+                if self.data_pos + count > len(self.data):
+                    raise IndexError("out of DATA")
                 indexes = list(islice(
                     product(*(range(1, size) for size in dimensions)), count))
                 values = self.data[self.data_pos:self.data_pos + count]
@@ -1302,8 +1574,9 @@ class BasicRuntime:
                 targets = [(index + 1,) for index in range(len(values))]
             if operation.upper() == "READ":
                 for coords, value in zip(targets, values):
-                    self.arrays[self.canon(array_name)][coords] = (
-                        self.parse_input_value(array_name, str(value)))
+                    key = self.canon(array_name)
+                    self.arrays[key][coords] = self.convert_value(
+                        key, self.parse_input_value(array_name, str(value)))
             else:
                 for index, value in enumerate(values):
                     try:
@@ -1341,17 +1614,26 @@ class BasicRuntime:
                 for field_width, variable in fields:
                     value = record_data[offset:offset + field_width]
                     self.set(variable, value.decode("utf-8", errors="replace"))
+                    if channel in self.file_snapshots:
+                        self.record_field_sources[self.canon(variable)] = channel
                     offset += field_width
             else:
-                source_snapshot = self.file_snapshots.get(channel + 1)
-                if not source_snapshot:
-                    source_snapshot = next(
-                        (snapshot for channel_number, snapshot in self.file_snapshots.items()
-                         if self.files.get(channel_number) is not None and snapshot),
-                        None,
-                    )
+                sources = {self.record_field_sources.get(self.canon(variable))
+                           for _, variable in fields}
+                source_snapshot = (self.file_snapshots.get(next(iter(sources)))
+                                   if len(sources) == 1 and None not in sources
+                                   else None)
+                if source_snapshot is not None:
+                    dimensions = source_snapshot.get("__dims__", {})
+                    destination = self.file_schemas.get(channel, [])
+                    if (set(dimensions) != set(destination) or
+                            any(tuple(dimensions[name]) != self.array_dims.get(
+                                self.canon(name)) for name in destination)):
+                        source_snapshot = None
                 if source_snapshot is not None:
                     self.file_snapshot_overrides[channel] = source_snapshot
+                else:
+                    self.file_snapshot_overrides.pop(channel, None)
                 record_data = bytearray()
                 for field_width, variable in fields:
                     value = str(self.get(variable)).ljust(field_width)[:field_width]
@@ -1370,17 +1652,57 @@ class BasicRuntime:
             truth = self.number(self.eval(condition)) != 0
             selected = branches[0] if truth else branches[1]
             if selected:
-                for branch_statement in split_statements(selected):
-                    state = (self.pc, self.jump_generation, self.chain_generation,
-                             self.stopped, self.returning)
-                    if re.fullmatch(r"\d+", branch_statement.strip()):
-                        self.jump(int(branch_statement.strip()))
+                branch_statements = split_branch_statements(selected)
+                remaining = ([] if self.branch_execution_active else
+                             self.program[line][index + 1:])
+                has_gosub = any(re.match(
+                    r"^(GOSUB|ON\s+.+?\s+GOSUB)\b",
+                    item.strip(), re.I) for item in branch_statements + remaining)
+                if has_gosub:
+                    branch_statements.extend(remaining)
+                    nested = self.branch_execution_active
+                    if nested:
+                        return_target = None
                     else:
-                        self.execute(branch_statement, line, index)
-                    if state != (self.pc, self.jump_generation,
-                                 self.chain_generation, self.stopped,
-                                 self.returning):
-                        break
+                        position = self.lines.index(line) + 1
+                        return_target = ((position, 0) if position < len(self.lines)
+                                         else (len(self.lines), 0))
+                    self.branch_resume_stack.append({
+                        "statements": branch_statements,
+                        "position": 0,
+                        "line": line,
+                        "index": index,
+                        "return_target": return_target,
+                        "suspended": False,
+                    })
+                    self.skip_line = True
+                else:
+                    for branch_position, branch_statement in enumerate(branch_statements):
+                        state = (self.pc, self.jump_generation, self.chain_generation,
+                                 self.stopped, self.returning)
+                        try:
+                            if re.fullmatch(r"\d+", branch_statement.strip()):
+                                self.jump(int(branch_statement.strip()))
+                            else:
+                                self.execute(branch_statement, line, index)
+                        except Exception as error:
+                            nested = getattr(error, "basic_branch_resume", [])
+                            if isinstance(nested, dict):
+                                nested = [nested]
+                            error.basic_branch_resume = [{
+                                "statements": branch_statements,
+                                "position": branch_position + 1,
+                                "line": line,
+                                "index": index,
+                                "return_target": (None if self.branch_execution_active
+                                                  else (self.pc, index + 1)),
+                                "suspended": False,
+                            }] + nested
+                            raise
+                        if state != (self.pc, self.jump_generation,
+                                     self.chain_generation, self.stopped,
+                                     self.returning):
+                            break
             else:
                 self.skip_line = True
             return
@@ -1390,16 +1712,23 @@ class BasicRuntime:
             targets = [int(self.number(self.eval(x))) for x in split_csv(match.group(3))]
             if 0 <= choice < len(targets):
                 if match.group(2).upper() == "GOSUB":
-                    self.return_stack.append((self.pc, index + 1))
+                    if self.active_if_return_target is not None:
+                        self.return_stack.append(self.active_if_return_target)
+                    else:
+                        self.return_stack.append((self.pc, index + 1))
                 self.jump(targets[choice])
             return
         match = re.match(r"FOR\s*([A-Za-z][A-Za-z0-9]*[%$]?)\s*=\s*(.*?)\s*TO\s*(.*?)(?:\s*STEP\s*(.*))?$", text, re.I)
         if match:
             name, start, stop, step = match.groups()
             self.set(name, self.eval(start))
-            self.for_stack.append({"name": self.canon(name), "stop": self.eval(stop),
-                                   "step": self.eval(step) if step else 1.0,
-                                   "pc": self.pc, "index": index})
+            loop = {"name": self.canon(name), "stop": self.eval(stop),
+                    "step": self.eval(step) if step else 1.0,
+                    "pc": self.pc, "index": index}
+            if self.branch_execution_active:
+                loop["branches"] = list(self.branch_resume_stack)
+                loop["branch_position"] = self.branch_resume_stack[-1]["position"]
+            self.for_stack.append(loop)
             return
         if upper.startswith("NEXT"):
             name = text[4:].strip()
@@ -1423,8 +1752,18 @@ class BasicRuntime:
                 self.set(loop["name"], value)
                 keep = value <= loop["stop"] if loop["step"] >= 0 else value >= loop["stop"]
                 if keep:
-                    self.pc = loop["pc"]
-                    self.resume_index = int(loop["index"]) + 1
+                    if "branches" in loop:
+                        frames = loop["branches"]
+                        frames[-1]["position"] = loop["branch_position"]
+                        if not any(frame is frames[-1] for frame in self.branch_resume_stack):
+                            self.branch_resume_stack = list(frames)
+                            self.pc = loop["pc"]
+                            self.current_index = 0
+                            self.resume_index = None
+                            self.jump_generation += 1
+                    else:
+                        self.pc = loop["pc"]
+                        self.resume_index = int(loop["index"]) + 1
                 else:
                     self.for_stack.pop()
             return
@@ -1437,11 +1776,24 @@ class BasicRuntime:
             self.jump(target)
             return
         if upper.startswith("GOSUB"):
-            self.return_stack.append((self.pc, index + 1))
+            if self.active_if_return_target is not None:
+                self.return_stack.append(self.active_if_return_target)
+            else:
+                self.return_stack.append((self.pc, index + 1))
             self.jump(int(self.number(self.eval(text[5:].strip()))))
             return
         if upper == "RETURN":
+            return_depth = len(self.return_stack)
             self.pc, self.resume_index = self.return_stack.pop()
+            while (self.branch_resume_stack and
+                   not self.branch_resume_stack[-1].get("suspended")):
+                self.branch_resume_stack.pop()
+            if (self.branch_resume_stack
+                    and self.branch_resume_stack[-1].get("return_depth") == return_depth):
+                self.branch_resume_stack[-1]["suspended"] = False
+                self.branch_resume_stack[-1].pop("return_depth", None)
+                self.resume_index = None
+                self.current_index = 0
             self.returning = True
             return
         if upper in ("END", "STOP"):
@@ -1512,9 +1864,13 @@ class BasicRuntime:
         if "=" in text:
             left, right = text.split("=", 1)
             value = self.eval(right)
+            source = self.record_field_sources.get(self.canon(right))
             targets = split_csv(left.strip())
             for target in targets:
                 self.assign_input_value(target, value)
+                if source is not None and re.fullmatch(
+                        r"[A-Za-z][A-Za-z0-9]*\$", target.strip()):
+                    self.record_field_sources[self.canon(target)] = source
             return
         raise SyntaxError("cannot execute: %s" % statement)
 
@@ -1550,7 +1906,7 @@ class BasicRuntime:
                                         field.end(), str(value).ljust(width)[:width])
                                 else:
                                     replacements[field.start()] = (
-                                        field.end(), str(value).rjust(len(field.group())))
+                                        field.end(), format(value, ".0f").rjust(len(field.group())))
                                 break
                     output_parts = []
                     position = 0
@@ -1593,6 +1949,8 @@ class BasicRuntime:
                     self.pending_print_column = column
                     try:
                         value = self.eval(piece.strip())
+                    except ChainTransfer:
+                        raise
                     except Exception as error:
                         raise SyntaxError("PRINT expression %r" % piece.strip()) from error
                     part = self.format_print_value(value)
@@ -1671,14 +2029,14 @@ class BasicRuntime:
                     self.set(name.strip(), value)
                 else:
                     key, coords = target
-                    self.arrays[key][coords] = value
+                    self.arrays[key][coords] = self.convert_value(key, value)
             return
 
     def parse_input_value(self, name: str, value: str):
         value = value.strip()
         if name.strip().split("(", 1)[0].rstrip().endswith("$"):
             if len(value) >= 2 and value[0] == value[-1] == '"':
-                return value[1:-1]
+                return value[1:-1].replace('""', '"')
             return value
         return self.number(value)
 
@@ -1688,7 +2046,7 @@ class BasicRuntime:
             self.set(name.strip(), value)
             return
         key, coords = target
-        self.arrays[key][coords] = value
+        self.arrays[key][coords] = self.convert_value(key, value)
 
 
 def diagnostics() -> None:
@@ -1696,7 +2054,8 @@ def diagnostics() -> None:
     runtime = BasicRuntime(out.append, lambda _: "1")
     assert runtime.eval("1+2*3") == 7
     runtime.set("SCORE", 42)
-    assert runtime.get("SC") == 42
+    assert runtime.get("SCORE") == 42
+    assert runtime.get("SC") == 0
     runtime.load("10 ON 2 GOTO 20,30\n20 END\n30 A=7:END")
     runtime.run()
     assert runtime.get("A") == 7
@@ -1862,88 +2221,92 @@ def debug_cli(path: str, input_func: Callable[[str], str] | None = None,
     runtime.source_name = str(Path(path).resolve())
 
     def restart() -> None:
+        runtime.close_all_files()
         runtime.load(source)
         runtime.paused = True
         runtime.pause_reason = "loaded; paused before first statement"
 
-    restart()
-    emit("Loaded %s" % path)
-    emit(runtime.pause_reason)
-    while True:
-        try:
-            line = input_func("DEBUG> ")
-        except EOFError:
-            emit("debugger exited")
-            return
-        command = line.strip().upper()
-        if command in ("QUIT", "EXIT"):
-            return
-        if command == "HELP":
-            emit(DEBUG_HELP.rstrip())
-        elif command == "STEP":
-            runtime.step()
-            emit(runtime.pause_reason or "program stopped")
-            emit(runtime.debug_where())
-        elif command == "CONTINUE":
-            runtime.continue_run()
-            emit(runtime.pause_reason or "program stopped")
-            emit(runtime.debug_where())
-        elif command.startswith("BREAK"):
-            argument = line[5:].strip()
-            if not argument:
-                emit("Breakpoints: %s" % sorted(runtime.breakpoints))
-            elif argument.upper() == "CLEAR":
-                runtime.breakpoints.clear()
-                emit("Breakpoints cleared")
-            else:
-                try:
-                    runtime.breakpoints.add(int(argument))
-                    emit("Breakpoint set at %s" % argument)
-                except ValueError as error:
-                    write_stream(stderr, "BREAK error: %s\n" % error)
-        elif command == "WHERE":
-            emit(runtime.debug_where())
-        elif command == "VARS":
-            emit(runtime.debug_vars())
-        elif command == "ARRAYS":
-            emit(runtime.debug_arrays())
-        elif command == "DATA":
-            emit(runtime.debug_data())
-        elif command.startswith("TRACE"):
-            argument = line[5:].strip().upper()
-            if argument == "ON":
-                runtime.enable_trace(limit=2000)
-                emit("Trace enabled")
-            elif argument == "OFF":
-                runtime.disable_trace()
-                emit("Trace disabled")
-            else:
-                emit(json.dumps(list(runtime.trace_events), indent=2, sort_keys=True))
-        elif command == "STATE":
-            emit(json.dumps(runtime.state_snapshot(), indent=2, sort_keys=True))
-        elif command.startswith("SET"):
-            assignment = line[3:].strip()
-            if "=" not in assignment:
-                write_stream(stderr, "SET error: expected target = expression\n")
-            else:
-                target, expression = assignment.split("=", 1)
-                try:
-                    emit(runtime.debug_set(target, expression))
-                except (IndexError, NameError, SyntaxError, ValueError) as error:
-                    write_stream(stderr, "SET error: %s\n" % error)
-        elif command == "AST":
-            emit(runtime.debug_ast())
-        elif command.startswith("LIST"):
-            argument = line[4:].strip()
+    try:
+        restart()
+        emit("Loaded %s" % path)
+        emit(runtime.pause_reason)
+        while True:
             try:
-                emit(runtime.debug_list(int(argument) if argument else None))
-            except ValueError as error:
-                write_stream(stderr, "LIST error: %s\n" % error)
-        elif command == "RESTART":
-            restart()
-            emit(runtime.pause_reason)
-        else:
-            emit("Unknown debugger command. Type HELP.")
+                line = input_func("DEBUG> ")
+            except EOFError:
+                emit("debugger exited")
+                return
+            command = line.strip().upper()
+            if command in ("QUIT", "EXIT"):
+                return
+            if command == "HELP":
+                emit(DEBUG_HELP.rstrip())
+            elif command == "STEP":
+                runtime.step()
+                emit(runtime.pause_reason or "program stopped")
+                emit(runtime.debug_where())
+            elif command == "CONTINUE":
+                runtime.continue_run()
+                emit(runtime.pause_reason or "program stopped")
+                emit(runtime.debug_where())
+            elif command.startswith("BREAK"):
+                argument = line[5:].strip()
+                if not argument:
+                    emit("Breakpoints: %s" % sorted(runtime.breakpoints))
+                elif argument.upper() == "CLEAR":
+                    runtime.breakpoints.clear()
+                    emit("Breakpoints cleared")
+                else:
+                    try:
+                        runtime.breakpoints.add(int(argument))
+                        emit("Breakpoint set at %s" % argument)
+                    except ValueError as error:
+                        write_stream(stderr, "BREAK error: %s\n" % error)
+            elif command == "WHERE":
+                emit(runtime.debug_where())
+            elif command == "VARS":
+                emit(runtime.debug_vars())
+            elif command == "ARRAYS":
+                emit(runtime.debug_arrays())
+            elif command == "DATA":
+                emit(runtime.debug_data())
+            elif command.startswith("TRACE"):
+                argument = line[5:].strip().upper()
+                if argument == "ON":
+                    runtime.enable_trace(limit=2000)
+                    emit("Trace enabled")
+                elif argument == "OFF":
+                    runtime.disable_trace()
+                    emit("Trace disabled")
+                else:
+                    emit(json.dumps(list(runtime.trace_events), indent=2, sort_keys=True))
+            elif command == "STATE":
+                emit(json.dumps(runtime.state_snapshot(), indent=2, sort_keys=True))
+            elif command.startswith("SET"):
+                assignment = line[3:].strip()
+                if "=" not in assignment:
+                    write_stream(stderr, "SET error: expected target = expression\n")
+                else:
+                    target, expression = assignment.split("=", 1)
+                    try:
+                        emit(runtime.debug_set(target, expression))
+                    except (IndexError, NameError, SyntaxError, ValueError) as error:
+                        write_stream(stderr, "SET error: %s\n" % error)
+            elif command == "AST":
+                emit(runtime.debug_ast())
+            elif command.startswith("LIST"):
+                argument = line[4:].strip()
+                try:
+                    emit(runtime.debug_list(int(argument) if argument else None))
+                except ValueError as error:
+                    write_stream(stderr, "LIST error: %s\n" % error)
+            elif command == "RESTART":
+                restart()
+                emit(runtime.pause_reason)
+            else:
+                emit("Unknown debugger command. Type HELP.")
+    finally:
+        runtime.close_all_files()
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -1,5 +1,6 @@
 import datetime
 import io
+import re
 import shutil
 import tempfile
 import unittest
@@ -78,6 +79,76 @@ class AdventureStartupTest(unittest.TestCase):
                 self.assertIn("Your lamp is now on.", text)
                 self.assertIn("crawling over cobbles", text)
                 self.assertNotIn("Fatal error", text)
+            finally:
+                runtime.close_all_files()
+
+    def test_walkthrough_reaches_100_points(self):
+        route = (FIXTURES / "walkthrough_350.txt").read_text(
+            encoding="utf-8"
+        ).splitlines()
+        route = route[:route.index("drop gold") + 1]
+        self.assertEqual(len(route), 37)
+
+        with tempfile.TemporaryDirectory() as directory:
+            workdir = Path(directory)
+            for name in ("advent.bas", "advntr.bas", "advent.txt"):
+                shutil.copy2(FIXTURES / name, workdir / name)
+            commands = CheckpointInput(["n", *route, "score", "no"])
+            output = io.StringIO()
+            runtime = BasicRuntime(stdin=commands, stdout=output)
+            commands.runtime = runtime
+            runtime.base_dir = workdir
+            runtime.source_name = str(workdir / "advent.bas")
+            runtime.clock_date = datetime.date(1978, 1, 3)
+            runtime.clock_seconds = 16 * 60 * 60
+            runtime.fixed_seed = 2
+            runtime.rng.seed(2)
+            runtime.load((workdir / "advent.bas").read_text(
+                encoding="utf-8", errors="replace"
+            ))
+            try:
+                try:
+                    runtime.run(max_steps=250000)
+                except CheckpointReached:
+                    pass
+                except Exception as error:
+                    self.fail(f"Game failed: {error!r}\n{output.getvalue()}")
+                else:
+                    self.fail(f"Game ended before the next prompt\n{output.getvalue()}")
+
+                text = output.getvalue()
+                diagnostic = f"Prompt states: {commands.states!r}\nTranscript:\n{text}"
+                self.assertEqual(len(commands.states), len(route) + 4, diagnostic)
+                self.assertEqual(
+                    [state["source"] for state in commands.states[1:]],
+                    ["advntr.bas"] * (len(route) + 3),
+                    diagnostic,
+                )
+                self.assertEqual(
+                    [state["turns"] for state in commands.states[1:-2]],
+                    list(range(len(route) + 1)),
+                    diagnostic,
+                )
+                self.assertEqual(
+                    [state["turns"] for state in commands.states[-2:]],
+                    [len(route) + 1] * 2,
+                    diagnostic,
+                )
+                score = re.search(
+                    r"If you were to quit now, you would score\s+(\d+)"
+                    r"\s+out of a possible\s+350\b",
+                    text,
+                )
+                self.assertIsNotNone(score, diagnostic)
+                self.assertGreaterEqual(int(score.group(1)), 100, diagnostic)
+                self.assertIn("Do you indeed wish to quit now?", text, diagnostic)
+                self.assertEqual(commands.states[-1]["location"], 3, diagnostic)
+                self.assertEqual(runtime.eval("NUMDIE%"), 0, diagnostic)
+                for treasure in (50, 52, 53, 54, 60):
+                    self.assertEqual(runtime.eval(f"PLACE%({treasure}%)"), 3, diagnostic)
+                    self.assertEqual(runtime.eval(f"PROP%({treasure}%)"), 0, diagnostic)
+                for failure in ("Fatal error", "I see no ", "I don't know that word", "What?"):
+                    self.assertNotIn(failure, text, diagnostic)
             finally:
                 runtime.close_all_files()
 

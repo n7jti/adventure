@@ -16,7 +16,7 @@ n
 free bird
 drop cage
 s
-get jewel
+get jewelry
 n
 w
 get coins
@@ -32,7 +32,7 @@ plover
 plugh
 drop pyramid
 drop coins
-drop jewel
+drop jewelry
 drop silver
 drop gold
 get bottle
