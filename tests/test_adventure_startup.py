@@ -44,7 +44,7 @@ class AdventureStartupTest(unittest.TestCase):
         route = [
             "n", "house", "get keys", "get lamp", "get food", "get bottle",
             "xyzzy", "on lamp", "get rod", "e", "get cage", "pit", "e",
-            "get bird", "sing", "sing to bird", "look",
+            "get bird", "sing", "sing to bird", "sing song", "look",
         ]
         for fixtures in (FIXTURES, FIXTURES.parent / "adventure_pdp11_patched"):
             with self.subTest(fixtures=fixtures.name), tempfile.TemporaryDirectory() as directory:
@@ -72,6 +72,7 @@ class AdventureStartupTest(unittest.TestCase):
                     self.assertIn("you cannot catch it.", text)
                     self.assertIn("SING what", text)
                     self.assertIn('Okay, "TO BIRD".', text)
+                    self.assertIn('Okay, "SONG".', text)
                     self.assertGreaterEqual(
                         text.count("A cheerful little bird is sitting here singing."), 2
                     )
