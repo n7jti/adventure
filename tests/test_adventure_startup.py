@@ -75,7 +75,22 @@ class AdventureStartupTest(unittest.TestCase):
                 self.assertEqual(states[4]["lamp_status"], 1)
                 self.assertGreater(states[-1]["limit"], 0)
                 text = output.getvalue()
+                text = text.replace("\r\n", "\n")
                 self.assertEqual(text.count("Initializing..."), 1)
+                self.assertIn(
+                    "Welcome to ADVENTURE!!  Would you like instructions? \n",
+                    text,
+                )
+                self.assertIn(
+                    "small brick building.\nAround you is a forest.",
+                    text,
+                )
+                self.assertIn(
+                    "building and\ndown a gully.",
+                    text,
+                )
+                self.assertNotIn("building.Around", text)
+                self.assertNotIn("anddown", text)
                 self.assertIn("You are inside a building", text)
                 self.assertIn("Your lamp is now on.", text)
                 self.assertIn("crawling over cobbles", text)
