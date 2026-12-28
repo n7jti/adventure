@@ -66,13 +66,24 @@ def split_statements(text: str) -> list[str]:
 
     if re.match(r"\s*(?:REM\b|['!])", text, re.I):
         return [text.strip()]
-    parts, start, quoted = [], 0, False
+    parts, start, quoted = [], 0, None
     for i, char in enumerate(text):
-        if char == '"':
-            quoted = not quoted
+        if not quoted and re.search(r"\b(?:THEN|ELSE)\s*$", text[start:i], re.I):
+            comment = re.match(r"(?:REM\b|['!])", text[i:], re.I)
+            if comment:
+                marker = text[i:i + comment.end()]
+                return [part for part in parts if part] + [
+                    text[start:i].rstrip() + " " + marker
+                ]
+        if char == quoted:
+            quoted = None
+        elif not quoted and char in "\"'":
+            quoted = char
         elif char in ":\\&" and not quoted:
             parts.append(text[start:i].strip())
             start = i + 1
+            if re.match(r"\s*(?:REM\b|['!])", text[start:], re.I):
+                return [part for part in parts if part]
     if quoted:
         raise SyntaxError("unterminated string in statement list")
     parts.append(text[start:].strip())
@@ -85,13 +96,16 @@ def split_statements(text: str) -> list[str]:
     return result
 
 
-def split_csv(text: str, preserve_empty: bool = False) -> list[str]:
+def split_csv(text: str, preserve_empty: bool = False,
+              single_quotes: bool = True) -> list[str]:
     """Split comma-separated BASIC text while respecting strings and calls."""
 
-    parts, start, quoted, depth = [], 0, False, 0
+    parts, start, quoted, depth = [], 0, None, 0
     for i, char in enumerate(text):
-        if char == '"':
-            quoted = not quoted
+        if char == quoted:
+            quoted = None
+        elif not quoted and (char == '"' or (single_quotes and char == "'")):
+            quoted = char
         elif not quoted and char == "(":
             depth += 1
         elif not quoted and char == ")":
@@ -123,9 +137,9 @@ def lex(text: str) -> list[Token]:
         if c.isspace():
             i += 1
             continue
-        if c == '"':
+        if c in "\"'":
             j = i + 1
-            while j < len(text) and text[j] != '"':
+            while j < len(text) and text[j] != c:
                 j += 1
             if j == len(text):
                 raise SyntaxError("unterminated string literal")
@@ -224,11 +238,13 @@ def split_chain_arguments(text: str) -> tuple[str, str | None]:
 
     if valid(text):
         return text, None
-    quoted = False
+    quoted = None
     depth = 0
     for position, char in enumerate(text):
-        if char == '"':
-            quoted = not quoted
+        if char == quoted:
+            quoted = None
+        elif not quoted and char in "\"'":
+            quoted = char
         elif not quoted and char == "(":
             depth += 1
         elif not quoted and char == ")":

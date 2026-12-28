@@ -67,6 +67,51 @@ class BasicPlusRegressionTest(unittest.TestCase):
         runtime.run()
         self.assertEqual(output.getvalue(), "A\\B\n")
 
+    def test_single_quoted_strings_preserve_syntax_characters(self):
+        output = io.StringIO()
+        runtime = BasicRuntime(stdout=output)
+        runtime.load(
+            """10 A$='IF, ELSE: "YES" \\ & (OK)' : PRINT A$
+20 IF 'THEN'='THEN' THEN PRINT 'FOR; UNTIL, ELSE' ELSE PRINT 'wrong'
+25 PRINT "DON'T" : REM don't print: PRINT "wrong"
+30 DATA 'A,B', 'C:D'
+40 READ B$, C$
+50 PRINT B$;C$
+60 ' comment: PRINT "not printed"
+70 END
+"""
+        )
+        runtime.run()
+        self.assertEqual(
+            output.getvalue(),
+            'IF, ELSE: "YES" \\ & (OK)\nFOR; UNTIL, ELSE\nDON\'T\nA,BC:D\n',
+        )
+
+    def test_unterminated_single_quoted_string_is_rejected(self):
+        with self.assertRaises(SyntaxError):
+            BasicRuntime().load("10 PRINT 'unterminated\n20 END\n")
+
+    def test_single_quoted_prompt_and_apostrophe_in_input(self):
+        output = io.StringIO()
+        runtime = BasicRuntime(stdin=io.StringIO("don't\n"), stdout=output)
+        runtime.load("10 INPUT 'Answer'; A$\n20 PRINT A$\n30 END\n")
+        runtime.run()
+        self.assertEqual(output.getvalue(), "Answer? don't\n")
+
+    def test_conditional_comments_do_not_scan_apostrophes(self):
+        output = io.StringIO()
+        runtime = BasicRuntime(stdout=output)
+        runtime.load(
+            "10 IF 1% THEN REM don't print anything\n"
+            "20 IF 1% THEN ' don't print anything\n"
+            "30 IF 0% THEN PRINT 'wrong' ELSE REM don't print anything\n"
+            "40 IF 0% THEN PRINT 'wrong' ELSE ' don't print anything\n"
+            '50 PRINT "continued"\n'
+            "60 END\n"
+        )
+        runtime.run()
+        self.assertEqual(output.getvalue(), "continued\n")
+
     def test_error_inside_function_retains_type_and_basic_location(self):
         with tempfile.TemporaryDirectory() as directory:
             runtime = BasicRuntime()

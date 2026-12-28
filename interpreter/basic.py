@@ -54,7 +54,7 @@ def read_stream(stream: TextIO, prompt: str, output: TextIO) -> str:
 
 def split_if_else(action: str) -> tuple[str, str]:
     depth = 0
-    for match in re.finditer(r'"[^"]*"|\bIF\b|\bELSE\b', action, re.I):
+    for match in re.finditer(r"\"[^\"]*\"|'[^']*'|\bIF\b|\bELSE\b", action, re.I):
         word = match.group().upper()
         if word == "IF":
             depth += 1
@@ -76,7 +76,7 @@ def split_branch_statements(action: str) -> list[str]:
 
 def mask_quoted_text(text: str) -> str:
     """Replace quoted content so keyword scans only see BASIC syntax."""
-    return re.sub(r'"[^"]*"', lambda match: "~" * len(match.group()), text)
+    return re.sub(r"\"[^\"]*\"|'[^']*'", lambda match: "~" * len(match.group()), text)
 
 
 class ChainTransfer(Exception):
@@ -689,8 +689,8 @@ class BasicRuntime:
             position = 0
             def has_else(candidate: str) -> bool:
                 match = re.match(r"IF\s*(.*?)\s*THEN\s*(.*)$",
-                                 candidate, re.I)
-                return bool(match and split_if_else(match.group(2))[1])
+                                 mask_quoted_text(candidate), re.I)
+                return bool(match and split_if_else(candidate[match.start(2):])[1])
 
             while position < len(statements):
                 statement = statements[position]
@@ -1563,8 +1563,8 @@ class BasicRuntime:
             channel, targets = int(match.group(1)), split_csv(match.group(2))
             line_input = upper.startswith("INPUT LINE")
             target_text = match.group(2).strip()
-            if target_text.startswith('"'):
-                end = target_text.find('"', 1)
+            if target_text.startswith(('"', "'")):
+                end = target_text.find(target_text[0], 1)
                 if end < 0:
                     raise SyntaxError("unterminated INPUT prompt")
                 target_text = target_text[end + 1:].lstrip(" ;,")
@@ -1704,10 +1704,11 @@ class BasicRuntime:
                 self.record_output_channels.add(channel)
             return
         if upper.startswith("IF"):
-            match = re.match(r"IF\s*(.*?)\s*THEN\s*(.*)$", text, re.I)
+            match = re.match(r"IF\s*(.*?)\s*THEN\s*(.*)$", mask_quoted_text(text), re.I)
             if not match:
                 raise SyntaxError(text)
-            condition, action = match.groups()
+            condition = text[match.start(1):match.end(1)]
+            action = text[match.start(2):]
             branches = split_if_else(action)
             truth = self.number(self.eval(condition)) != 0
             selected = branches[0] if truth else branches[1]
@@ -1944,8 +1945,8 @@ class BasicRuntime:
         """
         if text.upper().startswith("USING"):
             text = text[5:].lstrip()
-            if text.startswith('"'):
-                end = text.find('"', 1)
+            if text.startswith(('"', "'")):
+                end = text.find(text[0], 1)
                 if end >= 0:
                     template = text[1:end]
                     values = split_csv(text[end + 1:].lstrip(" ;,"))
@@ -1984,10 +1985,12 @@ class BasicRuntime:
         # separators before parsing individual expressions.
         if re.match(r'^\s*TAB\s*\(', text, re.I):
             text = re.sub(r'(\))\s+(?=["A-Za-z0-9_$])', r'\1;', text, count=1)
-        pieces, start, quoted, depth = [], 0, False, 0
+        pieces, start, quoted, depth = [], 0, None, 0
         for i, char in enumerate(text):
-            if char == '"':
-                quoted = not quoted
+            if char == quoted:
+                quoted = None
+            elif not quoted and char in "\"'":
+                quoted = char
             elif not quoted and char == "(":
                 depth += 1
             elif not quoted and char == ")":
@@ -2039,8 +2042,8 @@ class BasicRuntime:
         """
         prompt_text = ""
         text = text.strip()
-        if text.startswith('"'):
-            end = text.find('"', 1)
+        if text.startswith(('"', "'")):
+            end = text.find(text[0], 1)
             if end < 0:
                 raise SyntaxError("unterminated INPUT prompt")
             prompt_text = text[1:end]
@@ -2060,7 +2063,7 @@ class BasicRuntime:
                     response = self.input(current_prompt)
                     self.print_column = 0
                     if response.strip():
-                        values = split_csv(response, preserve_empty=True)
+                        values = split_csv(response, preserve_empty=True, single_quotes=False)
                     elif names[len(raw_values)].strip().split("(", 1)[0].rstrip().endswith("$"):
                         values = [""]
                     else:
