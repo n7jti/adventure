@@ -68,6 +68,13 @@ def split_statements(text: str) -> list[str]:
         return [text.strip()]
     parts, start, quoted = [], 0, None
     for i, char in enumerate(text):
+        if not quoted and re.search(r"\b(?:THEN|ELSE)\s*$", text[start:i], re.I):
+            comment = re.match(r"(?:REM\b|['!])", text[i:], re.I)
+            if comment:
+                marker = text[i:i + comment.end()]
+                return [part for part in parts if part] + [
+                    text[start:i].rstrip() + " " + marker
+                ]
         if char == quoted:
             quoted = None
         elif not quoted and char in "\"'":

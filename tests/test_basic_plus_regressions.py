@@ -98,6 +98,20 @@ class BasicPlusRegressionTest(unittest.TestCase):
         runtime.run()
         self.assertEqual(output.getvalue(), "Answer? don't\n")
 
+    def test_conditional_comments_do_not_scan_apostrophes(self):
+        output = io.StringIO()
+        runtime = BasicRuntime(stdout=output)
+        runtime.load(
+            "10 IF 1% THEN REM don't print anything\n"
+            "20 IF 1% THEN ' don't print anything\n"
+            "30 IF 0% THEN PRINT 'wrong' ELSE REM don't print anything\n"
+            "40 IF 0% THEN PRINT 'wrong' ELSE ' don't print anything\n"
+            '50 PRINT "continued"\n'
+            "60 END\n"
+        )
+        runtime.run()
+        self.assertEqual(output.getvalue(), "continued\n")
+
     def test_error_inside_function_retains_type_and_basic_location(self):
         with tempfile.TemporaryDirectory() as directory:
             runtime = BasicRuntime()
