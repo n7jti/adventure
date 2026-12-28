@@ -116,14 +116,6 @@ uses the corrected day count, so Saturday and Sunday correctly use weekend
 hours. Regression coverage is in `tests\test_review_calendar.py`; see
 [issue #28](https://github.com/n7jti/adventure/issues/28) and
 [issue #29](https://github.com/n7jti/adventure/issues/29).
-
-A [user-provided Gemini report](https://share.google/aimode/cjOFygadFP22XaWEP)
-discusses this class of bug. Its explanation that this port bypasses `DROP`
-does not match the preserved source: the pirate calls `FNDROP%` in
-`adventure_pdp11\advent.bas`, BASIC line 10170. The observed mismatch occurs
-when the updated `HOLDNG%` is not saved before `ADVNTR` reloads it. The
-report's broader historical claims have not been independently verified.
-
 ## Sources and references
 
 - Adventure source:
