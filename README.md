@@ -42,6 +42,35 @@ The interpreter also supports `--trace FILE`, `--trace-limit`, and
 python -m interpreter.basic --debug adventure_pdp11_patched\advent.bas
 ```
 
+## Remove Adventure time limits
+
+Adventure does not use a separate configuration file for its opening hours
+or suspended-game restart delay. These settings are stored in the generated
+`ADVENT.ADV` database beside the BASIC source, so each source directory has
+its own settings. The original and patched sources both support the
+wizard/maintenance flow.
+
+To configure the patched game:
+
+1. Start `adventure_pdp11_patched\advent.bas` and enter `MAGIC MODE` as the
+   first game command.
+2. When asked for wizard proof, use the initial wizard settings: the magic
+   word is `DWARF` and the magic number is `11111`. The program uses those
+   settings to generate the second proof response; if you previously changed
+   the wizard settings, use the current values instead.
+3. Enter the maintenance path that changes prime-time hours. Set each of
+   **Weekdays**, **Weekends**, and **Holidays** to `From: 0` and `Till: 24`.
+   A zero hour mask means open all day.
+4. At **Latency for restart**, enter the desired positive number of minutes.
+   The current BASIC source does not accept `0` through this maintenance
+   prompt, so it is not currently possible to remove the restart wait without
+   changing the program or editing the generated database format directly.
+
+The settings are written to `ADVENT.ADV` when maintenance completes. Deleting
+that generated database or starting in a fresh source directory restores the
+program's initialized defaults, so repeat the procedure if the database is
+recreated. `HOURS` reports the current opening-hour settings during play.
+
 ## Tests
 
 Run the complete test suite and interpreter diagnostics:
