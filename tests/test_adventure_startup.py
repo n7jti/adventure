@@ -97,6 +97,10 @@ class AdventureStartupTest(unittest.TestCase):
                 self.assertNotIn("Fatal error", text)
             finally:
                 runtime.close_all_files()
+            self.assertFalse((workdir / "ADVENT.CPY").exists())
+            self.assertFalse((workdir / "ADVENT.DAT").exists())
+            self.assertTrue((workdir / "ADVENT.CPY.json").exists())
+            self.assertTrue((workdir / "ADVENT.DAT.json").exists())
 
     def test_walkthrough_reaches_100_points(self):
         route = WALKTHROUGH.read_text(

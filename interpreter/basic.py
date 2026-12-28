@@ -1179,10 +1179,12 @@ class BasicRuntime:
         snapshot = Path(str(path) + ".json")
         if "w" in mode and snapshot.exists():
             snapshot.unlink()
-        if "r" in mode and not path.exists() and snapshot.exists():
-            path.touch()
         path.parent.mkdir(parents=True, exist_ok=True)
-        self.files[channel] = open(path, mode, encoding="utf-8", newline="")
+        sidecar_only_input = "r" in mode and not path.exists() and snapshot.exists()
+        self.files[channel] = (
+            io.StringIO() if sidecar_only_input
+            else open(path, mode, encoding="utf-8", newline="")
+        )
         self.file_names[channel] = str(path)
         self.file_modes[channel] = mode
         self.trace("open", channel=channel, name=str(path), mode=mode)
@@ -1232,6 +1234,9 @@ class BasicRuntime:
             with open(name + ".json", "w", encoding="utf-8") as handle:
                 json.dump(self.encode_file_snapshot(snapshot), handle,
                           allow_nan=False)
+        if (name and "w" in mode and channel in self.file_schemas
+                and Path(name).exists() and Path(name).stat().st_size == 0):
+            Path(name).unlink()
         self.record_buffers.pop(channel, None)
         self.record_output_channels.discard(channel)
         self.record_widths.pop(channel, None)
