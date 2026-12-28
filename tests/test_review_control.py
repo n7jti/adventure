@@ -9,6 +9,46 @@ from interpreter.basic import BasicRuntime, debug_cli
 
 
 class ReviewControlTest(unittest.TestCase):
+    def test_repl_load_uses_loaded_program_directory_for_relative_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            program_dir = root / "program"
+            other_dir = root / "other"
+            program_dir.mkdir()
+            other_dir.mkdir()
+            (program_dir / "data.txt").write_text("loaded\n", encoding="utf-8")
+            source = program_dir / "program.bas"
+            source.write_text(
+                '10 OPEN "data.txt" FOR INPUT AS FILE 1%\n'
+                "20 INPUT #1%, VALUE$:PRINT VALUE$:CLOSE 1%:END\n",
+                encoding="utf-8",
+            )
+            stdin = io.StringIO(
+                "LOAD %s\nRUN\nEXIT\n" % source
+            )
+            stdout = io.StringIO()
+            stderr = io.StringIO()
+            with mock.patch.object(basic.Path, "cwd", return_value=other_dir):
+                basic.repl(stdin, stdout, stderr)
+            self.assertIn("loaded", stdout.getvalue())
+            self.assertEqual(stderr.getvalue(), "")
+
+    def test_repl_exit_closes_open_record_channels(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "program.bas"
+            output = root / "records.dat"
+            source.write_text(
+                '10 OPEN "records.dat" FOR OUTPUT AS FILE 1%\n'
+                "20 FIELD #1%,4% AS VALUE$\n"
+                '30 VALUE$="ABCD":PUT #1%,RECORD 1%:END\n',
+                encoding="utf-8",
+            )
+            stdin = io.StringIO("LOAD %s\nRUN\nEXIT\n" % source)
+            with mock.patch.object(basic.Path, "cwd", return_value=root):
+                basic.repl(stdin, io.StringIO(), io.StringIO())
+            self.assertEqual(output.read_bytes(), b"ABCD")
+
     def test_chain_in_function_unwinds_to_new_program_and_target_line(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -76,10 +76,16 @@ def split_statements(text: str) -> list[str]:
     if quoted:
         raise SyntaxError("unterminated string in statement list")
     parts.append(text[start:].strip())
-    return [part for part in parts if part]
+    result = []
+    for part in parts:
+        if re.match(r"\s*(?:REM\b|['!])", part, re.I):
+            break
+        if part:
+            result.append(part)
+    return result
 
 
-def split_csv(text: str) -> list[str]:
+def split_csv(text: str, preserve_empty: bool = False) -> list[str]:
     """Split comma-separated BASIC text while respecting strings and calls."""
 
     parts, start, quoted, depth = [], 0, False, 0
@@ -93,14 +99,18 @@ def split_csv(text: str) -> list[str]:
             if depth < 0:
                 raise SyntaxError("unexpected closing parenthesis")
         elif not quoted and char == "," and depth == 0:
-            parts.append(text[start:i].strip())
+            part = text[start:i].strip()
+            if preserve_empty or part:
+                parts.append(part)
             start = i + 1
     if quoted:
         raise SyntaxError("unterminated string in comma-separated values")
     if depth:
         raise SyntaxError("unclosed parenthesis in comma-separated values")
-    parts.append(text[start:].strip())
-    return [part for part in parts if part]
+    part = text[start:].strip()
+    if preserve_empty or part:
+        parts.append(part)
+    return parts
 
 
 def lex(text: str) -> list[Token]:

@@ -26,6 +26,24 @@ class ReviewFileIOTest(unittest.TestCase):
                 "written\n",
             )
 
+    def test_print_columns_are_independent_per_file_channel(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            runtime = BasicRuntime()
+            runtime.base_dir = root
+            try:
+                runtime.load(
+                    '10 OPEN "a" FOR OUTPUT AS FILE 1%\n'
+                    '20 OPEN "b" FOR OUTPUT AS FILE 2%\n'
+                    '30 PRINT #1%, "12345";\n'
+                    '40 PRINT #2%, TAB(10%);"X"\n'
+                    "50 CLOSE 1%,2%:END\n"
+                )
+                runtime.run()
+            finally:
+                runtime.close_all_files()
+            self.assertEqual((root / "b").read_text(encoding="utf-8"), "          X\n")
+
     def test_input_file_preserves_quoted_commas_and_empty_fields(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -246,6 +264,125 @@ class ReviewFileIOTest(unittest.TestCase):
             finally:
                 check.close_all_files()
             self.assertEqual(check.get("RESULT%"), 37)
+
+    def test_get_put_preserves_binary_record_bytes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "input.dat").write_bytes(b"\xff\x80AB")
+            runtime = BasicRuntime()
+            runtime.base_dir = root
+            try:
+                runtime.load(
+                    '10 OPEN "input.dat" FOR INPUT AS FILE 1%\n'
+                    '20 OPEN "output.dat" FOR OUTPUT AS FILE 2%\n'
+                    "30 FIELD #1%,4% AS IN$:FIELD #2%,4% AS OUT$\n"
+                    "40 GET #1%,RECORD 1%:OUT$=IN$:PUT #2%,RECORD 1%\n"
+                    "50 CLOSE 1%,2%:END\n"
+                )
+                runtime.run()
+            finally:
+                runtime.close_all_files()
+            self.assertEqual((root / "output.dat").read_bytes(), b"\xff\x80AB")
+
+    def test_get_put_preserves_multibyte_record_bytes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "input.dat").write_bytes("éAB".encode("utf-8"))
+            runtime = BasicRuntime()
+            runtime.base_dir = root
+            try:
+                runtime.load(
+                    '10 OPEN "input.dat" FOR INPUT AS FILE 1%\n'
+                    '20 OPEN "output.dat" FOR OUTPUT AS FILE 2%\n'
+                    "30 FIELD #1%,4% AS IN$:FIELD #2%,4% AS OUT$\n"
+                    "40 GET #1%,RECORD 1%:OUT$=IN$:PUT #2%,RECORD 1%\n"
+                    "50 CLOSE 1%,2%:END\n"
+                )
+                runtime.run()
+            finally:
+                runtime.close_all_files()
+            self.assertEqual(
+                (root / "output.dat").read_bytes(),
+                "éAB".encode("utf-8"),
+            )
+
+    def test_record_copy_does_not_discard_later_destination_array_changes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            seed = BasicRuntime()
+            seed.base_dir = root
+            try:
+                seed.load(
+                    '10 DIM #1%, A%(2%):OPEN "source.dat" FOR OUTPUT AS FILE 1%\n'
+                    "20 A%(1%)=11%:CLOSE 1%:END\n"
+                )
+                seed.run()
+            finally:
+                seed.close_all_files()
+
+            copier = BasicRuntime()
+            copier.base_dir = root
+            try:
+                copier.load(
+                    '10 DIM #2%, A%(2%):OPEN "source.dat" FOR INPUT AS FILE 1%\n'
+                    '20 OPEN "destination.dat" FOR OUTPUT AS FILE 2%\n'
+                    "30 FIELD #1%,512% AS IN$:FIELD #2%,512% AS OUT$\n"
+                    "40 GET #1%,RECORD 1%:OUT$=IN$:PUT #2%,RECORD 1%\n"
+                    "50 A%(1%)=99%:CLOSE 1%,2%:END\n"
+                )
+                copier.run()
+            finally:
+                copier.close_all_files()
+
+            check = BasicRuntime()
+            check.base_dir = root
+            try:
+                check.load(
+                    '10 DIM #2%, A%(2%):OPEN "destination.dat" FOR INPUT AS FILE 2%\n'
+                    "20 RESULT%=A%(1%):CLOSE 2%:END\n"
+                )
+                check.run()
+            finally:
+                check.close_all_files()
+            self.assertEqual(check.get("RESULT%"), 99)
+
+    def test_overwriting_mapped_file_invalidates_old_snapshot(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            seed = BasicRuntime()
+            seed.base_dir = root
+            try:
+                seed.load(
+                    '10 DIM #1%, A%(2%):OPEN "data.dat" FOR OUTPUT AS FILE 1%\n'
+                    "20 A%(1%)=99%:CLOSE 1%:END\n"
+                )
+                seed.run()
+            finally:
+                seed.close_all_files()
+
+            overwrite = BasicRuntime()
+            overwrite.base_dir = root
+            try:
+                overwrite.load(
+                    '10 OPEN "data.dat" FOR OUTPUT AS FILE 2%\n'
+                    '20 PRINT #2%, "new"\n'
+                    "30 CLOSE 2%:END\n"
+                )
+                overwrite.run()
+            finally:
+                overwrite.close_all_files()
+
+            check = BasicRuntime()
+            check.base_dir = root
+            try:
+                check.load(
+                    '10 DIM #1%, A%(2%):OPEN "data.dat" FOR INPUT AS FILE 1%\n'
+                    "20 RESULT%=A%(1%):CLOSE 1%:END\n"
+                )
+                check.run()
+            finally:
+                check.close_all_files()
+            self.assertEqual(check.get("RESULT%"), 0)
 
 
 if __name__ == "__main__":

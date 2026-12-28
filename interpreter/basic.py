@@ -207,6 +207,7 @@ class BasicRuntime:
         self.file_schemas: dict[int, list[str]] = {}
         self.file_snapshots: dict[int, dict[str, object]] = {}
         self.file_snapshot_overrides: dict[int, dict[str, object]] = {}
+        self.file_print_columns: dict[int, int] = {}
         self.record_fields: dict[int, list[tuple[int, str]]] = {}
         self.record_buffers: dict[int, bytearray] = {}
         self.record_output_channels: set[int] = set()
@@ -376,6 +377,13 @@ class BasicRuntime:
         self.record_field_sources.pop(key, None)
         self.vars[key] = self.convert_value(key, value)
 
+    def set_array_value(self, key: str, coords: tuple[int, ...], value):
+        self.arrays[key][coords] = self.convert_value(key, value)
+        for channel, schema in self.file_schemas.items():
+            if channel in self.file_snapshot_overrides and any(
+                    self.canon(name) == key for name in schema):
+                self.file_snapshot_overrides.pop(channel, None)
+
     def convert_value(self, name: str, value):
         if name.endswith("$"):
             return str(value)
@@ -453,8 +461,13 @@ class BasicRuntime:
                 self.resume_index, self.returning, self.skip_line,
             )
             old_values = [self.get(variable) for variable in variables]
-            for variable, value in zip(variables, args):
-                self.set(variable, value)
+            try:
+                for variable, value in zip(variables, args):
+                    self.set(variable, value)
+            except Exception:
+                for variable, value in zip(variables, old_values):
+                    self.set(variable, value)
+                raise
             self.program = program
             self.lines = sorted(program)
             self.pc = 0
@@ -538,8 +551,13 @@ class BasicRuntime:
         if formula_name is not None:
             variables, formula = self.functions[formula_name]
             old = [self.get(variable) for variable in variables]
-            for variable, value in zip(variables, args):
-                self.set(variable, value)
+            try:
+                for variable, value in zip(variables, args):
+                    self.set(variable, value)
+            except Exception:
+                for variable, value in zip(variables, old):
+                    self.set(variable, value)
+                raise
             try:
                 value = self.eval(formula)
                 if return_name.endswith("%"):
@@ -592,7 +610,9 @@ class BasicRuntime:
             if options & 128:
                 value = value.rstrip(" \t")
             return value
-        if name == "STR": return str(self.number(args[0])).replace(".0", "")
+        if name == "STR":
+            value = self.number(args[0])
+            return str(int(value)) if value.is_integer() else str(value)
         if name == "VAL":
             value = str(args[0]).strip()
             try:
@@ -1103,7 +1123,7 @@ class BasicRuntime:
             name, index_text = array_match.groups()
             key = self.canon(name)
             coords = self.array_indexes(name, [self.eval(part) for part in split_csv(index_text)])
-            self.arrays[key][coords] = self.convert_value(key, value)
+            self.set_array_value(key, coords, value)
             return "%s%s = %r" % (name, coords, self.arrays[key][coords])
 
         if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*[%$]?", target):
@@ -1157,6 +1177,8 @@ class BasicRuntime:
             return
         path = self.resolve_path(name)
         snapshot = Path(str(path) + ".json")
+        if "w" in mode and snapshot.exists():
+            snapshot.unlink()
         if "r" in mode and not path.exists() and snapshot.exists():
             path.touch()
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -1213,6 +1235,7 @@ class BasicRuntime:
         self.record_buffers.pop(channel, None)
         self.record_output_channels.discard(channel)
         self.record_widths.pop(channel, None)
+        self.file_print_columns.pop(channel, None)
         self.file_snapshots.pop(channel, None)
         self.record_fields.pop(channel, None)
         self.record_field_sources = {
@@ -1555,11 +1578,18 @@ class BasicRuntime:
             channel, content = int(match.group(1)), match.group(2)
             stream = self.file_stream(channel)
             old_output = self.output
+            old_print_column = self.print_column
+            old_pending_print_column = self.pending_print_column
             self.output = lambda value: write_stream(stream, value)
+            self.print_column = self.file_print_columns.get(channel, 0)
+            self.pending_print_column = None
             try:
                 self.print_statement(content)
             finally:
+                self.file_print_columns[channel] = self.print_column
                 self.output = old_output
+                self.print_column = old_print_column
+                self.pending_print_column = old_pending_print_column
             return
         match = re.match(r"END\s+#\s*(\d+)%?", text, re.I)
         if match:
@@ -1595,8 +1625,9 @@ class BasicRuntime:
             if operation.upper() == "READ":
                 for coords, value in zip(targets, values):
                     key = self.canon(array_name)
-                    self.arrays[key][coords] = self.convert_value(
-                        key, self.parse_input_value(array_name, str(value)))
+                    self.set_array_value(
+                        key, coords,
+                        self.parse_input_value(array_name, str(value)))
             else:
                 for index, value in enumerate(values):
                     try:
@@ -1633,7 +1664,7 @@ class BasicRuntime:
                 offset = 0
                 for field_width, variable in fields:
                     value = record_data[offset:offset + field_width]
-                    self.set(variable, value.decode("utf-8", errors="replace"))
+                    self.set(variable, value.decode("latin-1"))
                     if channel in self.file_snapshots:
                         self.record_field_sources[self.canon(variable)] = channel
                     offset += field_width
@@ -1656,8 +1687,12 @@ class BasicRuntime:
                     self.file_snapshot_overrides.pop(channel, None)
                 record_data = bytearray()
                 for field_width, variable in fields:
-                    value = str(self.get(variable)).ljust(field_width)[:field_width]
-                    record_data.extend(value.encode("utf-8", errors="replace"))
+                    value = str(self.get(variable))
+                    try:
+                        encoded = value.encode("latin-1")
+                    except UnicodeEncodeError:
+                        encoded = value.encode("utf-8")
+                    record_data.extend(encoded[:field_width].ljust(field_width, b" "))
                 if len(buffer) < end:
                     buffer.extend(b" " * (end - len(buffer)))
                 buffer[start:end] = record_data
@@ -1967,12 +2002,7 @@ class BasicRuntime:
                     newline = False
                 elif piece.strip():
                     self.pending_print_column = column
-                    try:
-                        value = self.eval(piece.strip())
-                    except ChainTransfer:
-                        raise
-                    except Exception as error:
-                        raise SyntaxError("PRINT expression %r" % piece.strip()) from error
+                    value = self.eval(piece.strip())
                     part = self.format_print_value(value)
                     newline = True
                 output += part
@@ -2025,7 +2055,7 @@ class BasicRuntime:
                     response = self.input(current_prompt)
                     self.print_column = 0
                     if response.strip():
-                        values = split_csv(response)
+                        values = split_csv(response, preserve_empty=True)
                     elif names[len(raw_values)].strip().split("(", 1)[0].rstrip().endswith("$"):
                         values = [""]
                     else:
@@ -2049,7 +2079,7 @@ class BasicRuntime:
                     self.set(name.strip(), value)
                 else:
                     key, coords = target
-                    self.arrays[key][coords] = self.convert_value(key, value)
+                    self.set_array_value(key, coords, value)
             return
 
     def parse_input_value(self, name: str, value: str, line_input: bool = False):
@@ -2067,7 +2097,7 @@ class BasicRuntime:
             self.set(name.strip(), value)
             return
         key, coords = target
-        self.arrays[key][coords] = self.convert_value(key, value)
+        self.set_array_value(key, coords, value)
 
 
 def diagnostics() -> None:
@@ -2105,9 +2135,11 @@ def repl(stdin: TextIO | None = None, stdout: TextIO | None = None,
         try:
             line = command_input("READY. ")
         except EOFError:
+            runtime.close_all_files()
             return
         command = line.strip().upper()
         if command == "EXIT":
+            runtime.close_all_files()
             return
         if command == "NEW":
             source = ""
@@ -2117,8 +2149,11 @@ def repl(stdin: TextIO | None = None, stdout: TextIO | None = None,
             continue
         if command.startswith("LOAD "):
             try:
-                with open(line[5:].strip(), encoding="utf-8") as handle:
+                source_path = Path(line[5:].strip().strip('"')).resolve()
+                with open(source_path, encoding="utf-8") as handle:
                     source = handle.read()
+                runtime.base_dir = source_path.parent
+                runtime.source_name = str(source_path)
             except OSError as error:
                 write_stream(stderr, "LOAD error: %s\n" % error)
             continue
