@@ -72,7 +72,8 @@ class BasicPlusRegressionTest(unittest.TestCase):
         runtime = BasicRuntime(stdout=output)
         runtime.load(
             """10 A$='IF, ELSE: "YES" \\ & (OK)' : PRINT A$
-20 IF 1% THEN PRINT 'FOR; UNTIL, ELSE': PRINT "DON'T"
+20 IF 'THEN'='THEN' THEN PRINT 'FOR; UNTIL, ELSE' ELSE PRINT 'wrong'
+25 PRINT "DON'T" : REM don't print: PRINT "wrong"
 30 DATA 'A,B', 'C:D'
 40 READ B$, C$
 50 PRINT B$;C$
@@ -89,6 +90,13 @@ class BasicPlusRegressionTest(unittest.TestCase):
     def test_unterminated_single_quoted_string_is_rejected(self):
         with self.assertRaises(SyntaxError):
             BasicRuntime().load("10 PRINT 'unterminated\n20 END\n")
+
+    def test_single_quoted_prompt_and_apostrophe_in_input(self):
+        output = io.StringIO()
+        runtime = BasicRuntime(stdin=io.StringIO("don't\n"), stdout=output)
+        runtime.load("10 INPUT 'Answer'; A$\n20 PRINT A$\n30 END\n")
+        runtime.run()
+        self.assertEqual(output.getvalue(), "Answer? don't\n")
 
     def test_error_inside_function_retains_type_and_basic_location(self):
         with tempfile.TemporaryDirectory() as directory:

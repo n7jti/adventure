@@ -43,8 +43,8 @@ class AdventureStartupTest(unittest.TestCase):
     def test_sing_to_bird_keeps_game_running(self):
         route = [
             "n", "house", "get keys", "get lamp", "get food", "get bottle",
-            "xyzzy", "on lamp", "e", "get cage", "pit", "e",
-            "sing", "sing to bird", "look",
+            "xyzzy", "on lamp", "get rod", "e", "get cage", "pit", "e",
+            "get bird", "sing", "sing to bird", "look",
         ]
         for fixtures in (FIXTURES, FIXTURES.parent / "adventure_pdp11_patched"):
             with self.subTest(fixtures=fixtures.name), tempfile.TemporaryDirectory() as directory:
@@ -69,7 +69,9 @@ class AdventureStartupTest(unittest.TestCase):
                         runtime.run(max_steps=250000)
                     text = output.getvalue()
                     self.assertEqual(len(commands.states), len(route) + 1, text)
+                    self.assertIn("you cannot catch it.", text)
                     self.assertIn("SING what", text)
+                    self.assertIn('Okay, "TO BIRD".', text)
                     self.assertGreaterEqual(
                         text.count("A cheerful little bird is sitting here singing."), 2
                     )
