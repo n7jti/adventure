@@ -55,9 +55,11 @@ To configure the patched game:
 1. Start `adventure_pdp11_patched\advent.bas` and enter `MAGIC MODE` as the
    first game command.
 2. When asked for wizard proof, use the initial wizard settings: the magic
-   word is `DWARF` and the magic number is `11111`. The program uses those
-   settings to generate the second proof response; if you previously changed
-   the wizard settings, use the current values instead.
+   word is `DWARF` and the magic number is `11111`. Answer the second
+   challenge with `CV@QE`, not the number or the word again. The program
+   computes this response by subtracting each digit of the number from the
+   character code of the corresponding letter of the word, working from
+   right to left. If you changed the settings, use their current values.
 3. Enter the maintenance path that changes prime-time hours. Set each of
    **Weekdays**, **Weekends**, and **Holidays** to `From: 0` and `Till: 24`.
    A zero hour mask means open all day.
@@ -70,6 +72,13 @@ The settings are written to `ADVENT.ADV` when maintenance completes. Deleting
 that generated database or starting in a fresh source directory restores the
 program's initialized defaults, so repeat the procedure if the database is
 recreated. `HOURS` reports the current opening-hour settings during play.
+
+Older generated databases may contain messages without line endings, causing
+prompts and text to run together. To regenerate the patched game's data,
+remove its generated `ADVENT.DAT`, `ADVENT.CPY`, and `ADVENT.ADV` files and
+their `.json` and `.pkl` sidecars, then start the game again. This resets
+saved games, wizard settings, hours, and other customizations. Do not remove
+the `.bas` or `.txt` source files.
 
 ## Tests
 
@@ -116,6 +125,12 @@ uses the corrected day count, so Saturday and Sunday correctly use weekend
 hours. Regression coverage is in `tests\test_review_calendar.py`; see
 [issue #28](https://github.com/n7jti/adventure/issues/28) and
 [issue #29](https://github.com/n7jti/adventure/issues/29).
+
+The game can omit midnight from the start of a reported opening interval.
+See [issue #32](https://github.com/n7jti/adventure/issues/32). The interpreter
+preserves the complete day label in formatted output; see
+[issue #31](https://github.com/n7jti/adventure/issues/31).
+
 ## Sources and references
 
 - Adventure source:

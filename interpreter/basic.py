@@ -1962,7 +1962,7 @@ class BasicRuntime:
                             field_index += 1
                             if field_is_string == string_value:
                                 if field_is_string:
-                                    width = len(field.group(1))
+                                    width = field.end() - field.start()
                                     replacements[field.start()] = (
                                         field.end(), str(value).ljust(width)[:width])
                                 else:

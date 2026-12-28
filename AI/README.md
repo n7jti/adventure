@@ -18,10 +18,13 @@ workarounds.
 
 ## Source ownership rule
 
-Always implement Adventure fixes in `adventure_pdp11_patched\` only. The
-original `adventure_pdp11\` source is preserved upstream and must remain
-byte-for-byte unchanged. Add regression coverage against the patched source,
-and do not ask future contributors to choose this scope again.
+Never alter any `.bas` file without specific instructions from the user.
+Assume the BASIC source is correct unless overwhelming evidence shows
+otherwise; evidence alone does not grant permission to edit it. The upstream
+unpatched source in `adventure_pdp11\` must never be changed and must remain
+byte-for-byte unchanged. If a specifically authorized Adventure source fix
+is needed, make it only in `adventure_pdp11_patched\` and add regression
+coverage. Prefer a demonstrated interpreter fix when appropriate.
 
 In the walkthrough, **ENTER means press the Enter key**, not type the word
 `ENTER` into the game. Do not copy that instruction into the command script.

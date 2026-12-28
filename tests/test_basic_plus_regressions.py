@@ -361,7 +361,19 @@ class BasicPlusRegressionTest(unittest.TestCase):
         runtime.set("FROM%", 1)
         runtime.set("TILL%", 4)
         runtime.run()
-        self.assertEqual(output.getvalue(), "DAY: MONDAY    1:00 TO  4:00\n")
+        self.assertEqual(output.getvalue(), "DAY: MONDAY      1:00 TO  4:00\n")
+
+    def test_print_using_string_field_includes_delimiters_in_width(self):
+        output = io.StringIO()
+        runtime = BasicRuntime(stdout=output)
+        runtime.load(
+            '10 PRINT USING "\\        \\|", "MON - FRI:"\n'
+            '20 PRINT USING "\\  \\|", "A"\n'
+            '30 PRINT USING "\\  \\|", "12345"\n'
+            "40 END\n"
+        )
+        runtime.run()
+        self.assertEqual(output.getvalue(), "MON - FRI:|\nA   |\n1234|\n")
 
     def test_pickle_sidecar_is_ignored(self):
         with tempfile.TemporaryDirectory() as directory:
