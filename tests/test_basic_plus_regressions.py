@@ -147,6 +147,34 @@ class BasicPlusRegressionTest(unittest.TestCase):
         runtime.run()
         self.assertEqual(output.getvalue(), "ONE FOR ALL\nONE FOR ALL\nDONE UNTIL NOW\n")
 
+    def test_input_line_preserves_record_terminator(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "input.txt"
+            path.write_bytes(b"first line\r\n")
+            output = io.StringIO()
+            runtime = BasicRuntime(stdout=output)
+            runtime.base_dir = Path(directory)
+            runtime.load(
+                '10 OPEN "input.txt" FOR INPUT AS FILE 1%\n'
+                "20 INPUT LINE #1%, VALUE$\n"
+                "30 END\n"
+            )
+            try:
+                runtime.run()
+                self.assertEqual(runtime.get("VALUE$"), "first line\r\n")
+            finally:
+                runtime.close_all_files()
+
+    def test_print_semicolon_before_for_remains_continuous(self):
+        output = io.StringIO()
+        runtime = BasicRuntime(stdout=output)
+        runtime.load(
+            '10 PRINT "ONE"; FOR I%=1% TO 2%\n'
+            "20 END\n"
+        )
+        runtime.run()
+        self.assertEqual(output.getvalue(), "ONEONE")
+
     def test_modifier_loops_stop_after_control_transfers(self):
         cases = (
             ("10 GOTO 50 FOR I%=1% TO 5%\n50 END\n", ("I%",)),

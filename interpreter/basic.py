@@ -191,7 +191,9 @@ class BasicRuntime:
         stdin = stdin or sys.stdin
         self.stdin = stdin
         self.stdout = stdout
-        self.output = output or (lambda text: write_stream(stdout, text))
+        self.output = output or (
+            lambda text: write_stream(stdout, text.replace("\r", ""))
+        )
         self.input = input_func or (lambda prompt: read_stream(stdin, prompt, stdout))
         self.rng = random.Random()
         self.base_dir = Path.cwd()
@@ -1305,10 +1307,11 @@ class BasicRuntime:
         line = self.file_stream(channel).readline()
         if line == "":
             raise EOFError("end of file")
-        line = line.rstrip("\r\n")
-        self.trace("input", channel=channel, line_input=line_input, value=line)
         if line_input:
+            self.trace("input", channel=channel, line_input=True, value=line)
             return [line]
+        line = line.rstrip("\r\n")
+        self.trace("input", channel=channel, line_input=False, value=line)
         return split_input_fields(line)
 
     def execute_modifier(self, text: str, line: int, index: int) -> bool:
@@ -1544,7 +1547,8 @@ class BasicRuntime:
                     values.append("" if target.strip().split("(", 1)[0].rstrip().endswith("$")
                                   else "0")
             for target, value in zip(targets, values):
-                self.assign_input_value(target, self.parse_input_value(target, value))
+                self.assign_input_value(
+                    target, self.parse_input_value(target, value, line_input))
             return
         match = re.match(r"PRINT\s+#\s*(\d+)%?\s*,?\s*(.*)$", text, re.I)
         if match:
@@ -2048,8 +2052,9 @@ class BasicRuntime:
                     self.arrays[key][coords] = self.convert_value(key, value)
             return
 
-    def parse_input_value(self, name: str, value: str):
-        value = value.strip()
+    def parse_input_value(self, name: str, value: str, line_input: bool = False):
+        if not line_input:
+            value = value.strip()
         if name.strip().split("(", 1)[0].rstrip().endswith("$"):
             if len(value) >= 2 and value[0] == value[-1] == '"':
                 return value[1:-1].replace('""', '"')
@@ -2230,7 +2235,9 @@ def debug_cli(path: str, input_func: Callable[[str], str] | None = None,
     input_func = input_func or (lambda prompt: read_stream(stdin, prompt, stdout))
     with open(path, encoding="utf-8") as handle:
         source = handle.read()
-    runtime_output = output or (lambda text: write_stream(stdout, text))
+    runtime_output = output or (
+        lambda text: write_stream(stdout, text.replace("\r", ""))
+    )
     runtime = BasicRuntime(output=runtime_output, input_func=input_func,
                        stdin=stdin, stdout=stdout)
     runtime.base_dir = Path(path).resolve().parent
