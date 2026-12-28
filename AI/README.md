@@ -16,6 +16,13 @@ Keep the upstream source in `adventure_pdp11\` intact. The separate
 prefer general, tested dialect semantics over game-specific interpreter
 workarounds.
 
+## Source ownership rule
+
+Always implement Adventure fixes in `adventure_pdp11_patched\` only. The
+original `adventure_pdp11\` source is preserved upstream and must remain
+byte-for-byte unchanged. Add regression coverage against the patched source,
+and do not ask future contributors to choose this scope again.
+
 In the walkthrough, **ENTER means press the Enter key**, not type the word
 `ENTER` into the game. Do not copy that instruction into the command script.
 The game itself also has a motion vocabulary; `HOUSE` is an actual command
@@ -44,6 +51,11 @@ that moves from the starting road into the building.
   door opens and the game reaches the next prompt. Conditional modifiers on
   quoted assignments previously failed because masking strings as whitespace
   truncated the statement; the parser now preserves the boundaries.
+- Open date/calendar issues #28 and #29 are scoped to the patched source:
+  weekend detection must use the corrected date-window calculation rather than
+  the unavailable PDP-11 `SYS` calendar service, and calendar conversion uses
+  the `00-69` to `2000-2069` year window. Do not modify the original source
+  while resolving them.
 - The default full walkthrough test runs with seed 15 and the fixed startup
   clock, and the game reports 350/350 and adventurer grandmaster. The route
   retrieves the axe and throws it at a dwarf to escape the pirate's lair.
@@ -152,6 +164,9 @@ BASIC-PLUS semantics; isolate and test any correction.
 
 ## Suggested continuation
 
-Preserve the upstream source, its characterization test, the patched-game
-regressions, and both full-walkthrough assertions. Reduce independently
-demonstrated dialect defects to small BASIC regressions.
+Preserve the upstream source byte-for-byte, and make all fixes in the patched
+source with focused failing-first regressions. Keep the patched-game
+regressions and full-walkthrough assertions green. Reduce independently
+demonstrated dialect defects to small BASIC regressions, and update the
+corresponding GitHub issue with confirmation, RCA, fix locations, and final
+test results before closing it.

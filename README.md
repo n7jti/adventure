@@ -93,7 +93,11 @@ separately, and fix the seed, date, and time for reproducibility. See
 prompt-and-response transcript. Other seeds can produce different random
 encounters.
 
-## Known issues in the original
+## Known issues in the original and patched fixes
+
+The `adventure_pdp11\` directory preserves the original source byte-for-byte.
+All fixes described in this section are implemented only in
+`adventure_pdp11_patched\`.
 
 After the pirate steals treasure, the original game can restore a stale
 inventory count even though the stolen objects have moved to the pirate's
@@ -103,13 +107,15 @@ count across the module handoff; the original is preserved unchanged.
 See [issue #5](https://github.com/n7jti/adventure/issues/5) and
 `tests\test_adventure_pirate.py` for the reproduction.
 
-A [user-provided Gemini report](https://share.google/aimode/cjOFygadFP22XaWEP)
-discusses this class of bug. Its explanation that this port bypasses `DROP`
-does not match the preserved source: the pirate calls `FNDROP%` in
-`adventure_pdp11\advent.bas`, BASIC line 10170. The observed mismatch occurs
-when the updated `HOLDNG%` is not saved before `ADVNTR` reloads it. The
-report's broader historical claims have not been independently verified.
-
+The original date/calendar code depends on a PDP-11 `SYS` calendar service
+that is unavailable in the Python interpreter and assumes a 1977-era
+two-digit year. The patched source instead applies a date window: years
+`00` through `69` are interpreted as `2000` through `2069`, while years
+`70` through `99` remain in the twentieth century. Its weekday calculation
+uses the corrected day count, so Saturday and Sunday correctly use weekend
+hours. Regression coverage is in `tests\test_review_calendar.py`; see
+[issue #28](https://github.com/n7jti/adventure/issues/28) and
+[issue #29](https://github.com/n7jti/adventure/issues/29).
 ## Sources and references
 
 - Adventure source:
