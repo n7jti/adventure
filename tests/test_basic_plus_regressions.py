@@ -84,6 +84,67 @@ class BasicPlusRegressionTest(unittest.TestCase):
             self.assertEqual(runtime.get("E%"), 5)
             self.assertEqual(runtime.get("L%"), 110)
 
+    def test_print_function_error_retains_type_and_basic_location(self):
+        with tempfile.TemporaryDirectory() as directory:
+            runtime = BasicRuntime()
+            runtime.base_dir = Path(directory)
+            runtime.load(
+                "10 ON ERROR GOTO 50\n"
+                "20 PRINT FNF%()\n"
+                "30 END\n"
+                "50 E%=ERR:L%=ERL:END\n"
+                "100 DEF FNF%()\n"
+                '110 OPEN "missing.dat" FOR INPUT AS FILE 1%\n'
+                "120 FNEND\n"
+            )
+            runtime.run()
+            self.assertEqual(runtime.get("E%"), 5)
+            self.assertEqual(runtime.get("L%"), 110)
+
+    def test_function_argument_conversion_failure_restores_caller_values(self):
+        runtime = BasicRuntime()
+        runtime.load(
+            "10 ON ERROR GOTO 50\n"
+            "20 X%=7%:Y%=8%\n"
+            '30 A%=FNF%(42%,"bad")\n'
+            "40 END\n"
+            "50 RESULT%=X%:END\n"
+            "100 DEF FNF%(X%,Y%)=X%+Y%\n"
+        )
+        runtime.run()
+        self.assertEqual(runtime.get("RESULT%"), 7)
+
+    def test_multiline_function_argument_conversion_failure_restores_caller_values(self):
+        runtime = BasicRuntime()
+        runtime.load(
+            "10 ON ERROR GOTO 50\n"
+            "20 X%=7%:Y%=8%\n"
+            '30 A%=FNF%(42%,"bad")\n'
+            "40 END\n"
+            "50 RESULT%=X%:END\n"
+            "100 DEF FNF%(X%,Y%)\n"
+            "110 FNF%=X%+Y%\n"
+            "120 FNEND\n"
+        )
+        runtime.run()
+        self.assertEqual(runtime.get("RESULT%"), 7)
+
+    def test_interactive_input_preserves_empty_fields(self):
+        responses = iter(["a,,c"])
+        runtime = BasicRuntime(input_func=lambda prompt: next(responses))
+        runtime.load("10 INPUT A$,B$,C$\n20 END\n")
+        runtime.run()
+        self.assertEqual(
+            [runtime.get(name) for name in ("A$", "B$", "C$")],
+            ["a", "", "c"],
+        )
+
+    def test_rem_after_statement_separator_consumes_rest_of_line(self):
+        runtime = BasicRuntime()
+        runtime.load("10 A%=1%:REM ignore: A%=2%\n20 END\n")
+        runtime.run()
+        self.assertEqual(runtime.get("A%"), 1)
+
     def test_record_output_persists_without_mapped_arrays(self):
         with tempfile.TemporaryDirectory() as directory:
             runtime = BasicRuntime()

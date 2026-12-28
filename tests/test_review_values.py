@@ -25,6 +25,12 @@ class ReviewValuesTest(unittest.TestCase):
         self.assertEqual(runtime.get("A"), 2)
         self.assertEqual(runtime.get("B"), -2)
 
+    def test_str_preserves_significant_fractional_digits(self):
+        runtime = BasicRuntime()
+        self.assertEqual(runtime.eval("STR$(10.05)"), "10.05")
+        self.assertEqual(runtime.eval("STR$(100.01)"), "100.01")
+        self.assertEqual(runtime.eval("STR$(10.0)"), "10")
+
     def test_one_dimensional_array_rejects_out_of_range_indexes(self):
         runtime = BasicRuntime()
         runtime.load("10 DIM A%(2%)\n20 END\n")
