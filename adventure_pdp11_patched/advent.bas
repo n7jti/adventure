@@ -629,7 +629,7 @@
 22500	! Hoursx -- used by hours
 22510	DEF FNHOURSX%(H,DAY$) \
 	FIRST%=-1% \
-	FROM%=0% \
+	FROM%=-1% \
 	IF H=0% THEN PRINT "          ";DAY$;" Open all day" \
 		GOTO 22550
 22520	FROM%=FROM%+1% UNTIL FNSHIFT%(H,FROM%) \

@@ -83,7 +83,6 @@ class AdventureWizardTest(unittest.TestCase):
         self.assertIn("Oh dear, you really ARE a wizard!", output)
         self.assertIn("Do you wish to see the hours?", output)
 
-    @unittest.expectedFailure  # Patched BASIC hours display: issue #32.
     def test_hours_include_midnight_in_both_patched_modules(self):
         for module in ("advent.bas", "advntr.bas"):
             for mask, intervals in (

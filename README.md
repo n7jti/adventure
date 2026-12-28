@@ -126,9 +126,9 @@ hours. Regression coverage is in `tests\test_review_calendar.py`; see
 [issue #28](https://github.com/n7jti/adventure/issues/28) and
 [issue #29](https://github.com/n7jti/adventure/issues/29).
 
-The game can omit midnight from the start of a reported opening interval.
-See [issue #32](https://github.com/n7jti/adventure/issues/32). The interpreter
-preserves the complete day label in formatted output; see
+The patched game includes midnight when reporting opening intervals; the
+original can omit it. See [issue #32](https://github.com/n7jti/adventure/issues/32).
+The interpreter preserves the complete day label in formatted output; see
 [issue #31](https://github.com/n7jti/adventure/issues/31).
 
 ## Sources and references

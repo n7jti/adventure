@@ -253,6 +253,17 @@ class BasicPlusRegressionTest(unittest.TestCase):
         runtime.run()
         self.assertEqual(output.getvalue(), "ONE FOR ALL\nONE FOR ALL\nDONE UNTIL NOW\n")
 
+    def test_until_modifier_checks_after_each_execution(self):
+        runtime = BasicRuntime()
+        runtime.load(
+            "10 A%=A%+1% UNTIL A%>=0%\n"
+            "20 B%=B%+1% UNTIL B%=3%\n"
+            "30 END\n"
+        )
+        runtime.run()
+        self.assertEqual(runtime.get("A%"), 1)
+        self.assertEqual(runtime.get("B%"), 3)
+
     def test_input_line_preserves_record_terminator(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "input.txt"
