@@ -6,6 +6,79 @@ from interpreter.basic import BasicRuntime
 
 
 class ReviewFileIOTest(unittest.TestCase):
+    def test_mapped_array_output_keeps_snapshot_without_empty_payload(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            runtime = BasicRuntime()
+            runtime.base_dir = root
+            try:
+                runtime.load(
+                    '10 DIM #1%, A%(2%):OPEN "mapped.dat" FOR OUTPUT AS FILE 1%\n'
+                    "20 A%(1%)=37%:CLOSE 1%:END\n"
+                )
+                runtime.run()
+            finally:
+                runtime.close_all_files()
+            self.assertFalse((root / "mapped.dat").exists())
+            self.assertTrue((root / "mapped.dat.json").exists())
+
+    def test_mapped_snapshot_reopens_without_creating_payload(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            writer = BasicRuntime()
+            writer.base_dir = root
+            try:
+                writer.load(
+                    '10 DIM #1%, A%(2%):OPEN "mapped.dat" FOR OUTPUT AS FILE 1%\n'
+                    "20 A%(1%)=37%:CLOSE 1%:END\n"
+                )
+                writer.run()
+            finally:
+                writer.close_all_files()
+
+            reader = BasicRuntime()
+            reader.base_dir = root
+            try:
+                reader.load(
+                    '10 DIM #1%, A%(2%):OPEN "mapped.dat" FOR INPUT AS FILE 1%\n'
+                    "20 RESULT%=A%(1%):CLOSE 1%:END\n"
+                )
+                reader.run()
+            finally:
+                reader.close_all_files()
+            self.assertEqual(reader.get("RESULT%"), 37)
+            self.assertFalse((root / "mapped.dat").exists())
+
+    def test_mapped_record_output_keeps_payload_bytes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            runtime = BasicRuntime()
+            runtime.base_dir = root
+            try:
+                runtime.load(
+                    '10 DIM #1%, A%(2%):OPEN "mapped.dat" FOR OUTPUT AS FILE 1%\n'
+                    "20 FIELD #1%,4% AS VALUE$\n"
+                    '30 VALUE$="data":PUT #1%,RECORD 1%:CLOSE 1%:END\n'
+                )
+                runtime.run()
+            finally:
+                runtime.close_all_files()
+            self.assertEqual((root / "mapped.dat").read_bytes(), b"data")
+            self.assertTrue((root / "mapped.dat.json").exists())
+
+    def test_empty_sequential_output_still_creates_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            runtime = BasicRuntime()
+            runtime.base_dir = root
+            try:
+                runtime.load('10 OPEN "empty.dat" FOR OUTPUT AS FILE 1%\n20 END\n')
+                runtime.run()
+            finally:
+                runtime.close_all_files()
+            self.assertTrue((root / "empty.dat").exists())
+            self.assertEqual((root / "empty.dat").read_bytes(), b"")
+
     def test_open_output_creates_missing_parent_for_relative_path(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
