@@ -1782,7 +1782,7 @@
 8,Only a wizard may continue an adventure this soon.
 9,I suggest you resume your adventure at a later time.
 10,Do you wish to see the hours?
-11,Do yo wish to change the hours?
+11,Do you wish to change the hours?
 12,New magic word (null to leave unchanged)?
 13,New magic number (null to leave unchanged)?
 14,Do you wish to change the message of the day?

@@ -78,10 +78,11 @@ class AdventureWizardTest(unittest.TestCase):
 
     def test_magic_mode_reaches_maintenance_after_wizard_challenge(self):
         output = self.run_game(
-            ["n", "MAGIC MODE", "yes", "DWARF", "CV@QE"], hour=16
+            ["n", "MAGIC MODE", "yes", "DWARF", "CV@QE", "n", "n"], hour=16
         )
         self.assertIn("Oh dear, you really ARE a wizard!", output)
         self.assertIn("Do you wish to see the hours?", output)
+        self.assertIn("Do you wish to change the hours?", output)
 
     def test_hours_include_midnight_in_both_patched_modules(self):
         for module in ("advent.bas", "advntr.bas"):

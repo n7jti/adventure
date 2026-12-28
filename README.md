@@ -78,7 +78,8 @@ prompts and text to run together. To regenerate the patched game's data,
 remove its generated `ADVENT.DAT`, `ADVENT.CPY`, and `ADVENT.ADV` files and
 their `.json` and `.pkl` sidecars, then start the game again. This resets
 saved games, wizard settings, hours, and other customizations. Do not remove
-the `.bas` or `.txt` source files.
+the `.bas` or `.txt` source files. Existing databases also retain the old
+maintenance prompt until regenerated.
 
 ## Tests
 
@@ -130,6 +131,11 @@ The patched game includes midnight when reporting opening intervals; the
 original can omit it. See [issue #32](https://github.com/n7jti/adventure/issues/32).
 The interpreter preserves the complete day label in formatted output; see
 [issue #31](https://github.com/n7jti/adventure/issues/31).
+
+The patched game corrects "Do yo wish to change the hours?" to "Do you wish
+to change the hours?" in its maintenance prompt. See
+[issue #37](https://github.com/n7jti/adventure/issues/37) and
+`tests\test_adventure_wizard.py`.
 
 ## Sources and references
 
