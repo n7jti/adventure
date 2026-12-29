@@ -587,10 +587,12 @@
 	MAGNM%(0%)=X% IF X%>0%
 22230	PRINT "Latency for restart (null to leave at ";
 		NUM1$(LATNCY%(0%));")? "; \
-	INPUT #3%, X% \
+	INPUT #3%, LIN$ \
+	X%=-1% \
+	X%=VAL(LIN$) IF LIN$<>"" \
 	FDUM%=FNMSPEAK%(30%) IF X%>0% AND X%<45% \
 	X%=45% IF X%>0% AND X%<45% \
-	LATNCY%(0%)=X% IF X%>0% \
+	LATNCY%(0%)=X% IF X%>=0% \
 	FDUM%=FNMOTD%(-1%) IF FNYESM%(14%,0%,0%) \
 	OTHER%(14%)=0% \
 	OTHER%(26%)=2% \

@@ -25,12 +25,16 @@ class EchoInput(io.StringIO):
 
 
 class AdventureWizardTest(unittest.TestCase):
-    def run_game(self, commands, hour=10, restart=False):
+    def run_game(self, commands, hour=10, restart=False, setup_commands=()):
         with tempfile.TemporaryDirectory() as directory:
             workdir = Path(directory)
             for name in ("advent.bas", "advntr.bas", "advent.txt"):
                 shutil.copy2(FIXTURES / name, workdir / name)
-            for inputs in ([["n", "n"], commands] if restart else [commands]):
+            sessions = (
+                ([["n", "n"]] if restart else [])
+                + list(setup_commands) + [commands]
+            )
+            for inputs in sessions:
                 output = io.StringIO()
                 runtime = BasicRuntime(stdin=EchoInput(inputs, output), stdout=output)
                 runtime.base_dir = workdir
@@ -83,6 +87,35 @@ class AdventureWizardTest(unittest.TestCase):
         self.assertIn("Oh dear, you really ARE a wizard!", output)
         self.assertIn("Do you wish to see the hours?", output)
         self.assertIn("Do you wish to change the hours?", output)
+
+    def test_restart_latency_is_persisted_and_blank_keeps_previous_value(self):
+        prefix = ["n", "MAGIC MODE", "yes", "DWARF", "CV@QE",
+                  "n", "n", "n", "", "", ""]
+        for value, expected in (("0", 0), ("12", 45), ("60", 60), ("-1", 90)):
+            with self.subTest(value=value):
+                output = self.run_game(
+                    prefix, hour=16,
+                    setup_commands=[prefix + [value, "n"]],
+                )
+                self.assertIn(
+                    f"Latency for restart (null to leave at {expected})?", output
+                )
+        output = self.run_game(
+            prefix, hour=16,
+            setup_commands=[prefix + ["0", "n"], prefix + ["", "n"]],
+        )
+        self.assertIn("Latency for restart (null to leave at 0)?", output)
+
+    def test_zero_latency_allows_immediate_resume(self):
+        setup = [
+            "n", "MAGIC MODE", "yes", "DWARF", "CV@QE",
+            "n", "n", "n", "", "", "", "0", "n",
+            "n", "SUSPEND", "yes",
+        ]
+        output = self.run_game(["LOOK"], hour=16, setup_commands=[setup])
+        self.assertIn("You're at end of road again.", output)
+        self.assertIn("LOOK\n", output)
+        self.assertNotIn("This adventure was suspended a mere", output)
 
     def test_hours_include_midnight_in_both_patched_modules(self):
         for module in ("advent.bas", "advntr.bas"):

@@ -610,7 +610,7 @@ class BasicRuntime:
             if options & 128:
                 value = value.rstrip(" \t")
             return value
-        if name == "STR":
+        if name in ("STR", "NUM1"):
             value = self.number(args[0])
             return str(int(value)) if value.is_integer() else str(value)
         if name == "VAL":

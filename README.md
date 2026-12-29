@@ -63,10 +63,9 @@ To configure the patched game:
 3. Enter the maintenance path that changes prime-time hours. Set each of
    **Weekdays**, **Weekends**, and **Holidays** to `From: 0` and `Till: 24`.
    A zero hour mask means open all day.
-4. At **Latency for restart**, enter the desired positive number of minutes.
-   The current BASIC source does not accept `0` through this maintenance
-   prompt, so it is not currently possible to remove the restart wait without
-   changing the program or editing the generated database format directly.
+4. Continue through the short-game and magic-word prompts. At **Latency for
+   restart**, enter `0` to remove the restart wait, or leave it blank to keep
+   the current value. Positive values below 45 minutes are raised to 45.
 
 The settings are written to `ADVENT.ADV` when maintenance completes. Deleting
 that generated database or starting in a fresh source directory restores the
