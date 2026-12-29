@@ -31,6 +31,12 @@ class ReviewValuesTest(unittest.TestCase):
         self.assertEqual(runtime.eval("STR$(100.01)"), "100.01")
         self.assertEqual(runtime.eval("STR$(10.0)"), "10")
 
+    def test_num1_formats_without_sign_padding(self):
+        runtime = BasicRuntime()
+        self.assertEqual(runtime.eval("NUM1$(90%)"), "90")
+        self.assertEqual(runtime.eval("NUM1$(0%)"), "0")
+        self.assertEqual(runtime.eval("NUM1$(-2.5)"), "-2.5")
+
     def test_one_dimensional_array_rejects_out_of_range_indexes(self):
         runtime = BasicRuntime()
         runtime.load("10 DIM A%(2%)\n20 END\n")

@@ -63,10 +63,9 @@ To configure the patched game:
 3. Enter the maintenance path that changes prime-time hours. Set each of
    **Weekdays**, **Weekends**, and **Holidays** to `From: 0` and `Till: 24`.
    A zero hour mask means open all day.
-4. At **Latency for restart**, enter the desired positive number of minutes.
-   The current BASIC source does not accept `0` through this maintenance
-   prompt, so it is not currently possible to remove the restart wait without
-   changing the program or editing the generated database format directly.
+4. Continue through the short-game and magic-word prompts. At **Latency for
+   restart**, enter `0` to remove the restart wait, or leave it blank to keep
+   the current value. Positive values below 45 minutes are raised to 45.
 
 The settings are written to `ADVENT.ADV` when maintenance completes. Deleting
 that generated database or starting in a fresh source directory restores the
@@ -135,6 +134,13 @@ The interpreter preserves the complete day label in formatted output; see
 The patched game corrects "Do yo wish to change the hours?" to "Do you wish
 to change the hours?" in its maintenance prompt. See
 [issue #37](https://github.com/n7jti/adventure/issues/37) and
+`tests\test_adventure_wizard.py`.
+
+The patched `advent.bas` accepts a restart latency of zero, allowing immediate
+resumption of a suspended game. Unlike the original, it distinguishes zero
+from a blank response, which leaves the current latency unchanged. Positive
+values below 45 minutes are still raised to 45. See
+[issue #39](https://github.com/n7jti/adventure/issues/39) and
 `tests\test_adventure_wizard.py`.
 
 ## Sources and references
