@@ -136,6 +136,13 @@ to change the hours?" in its maintenance prompt. See
 [issue #37](https://github.com/n7jti/adventure/issues/37) and
 `tests\test_adventure_wizard.py`.
 
+The patched `advent.bas` accepts a restart latency of zero, allowing immediate
+resumption of a suspended game. Unlike the original, it distinguishes zero
+from a blank response, which leaves the current latency unchanged. Positive
+values below 45 minutes are still raised to 45. See
+[issue #39](https://github.com/n7jti/adventure/issues/39) and
+`tests\test_adventure_wizard.py`.
+
 ## Sources and references
 
 - Adventure source:
