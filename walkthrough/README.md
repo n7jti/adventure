@@ -1,5 +1,9 @@
 # Adventure walkthrough
 
+# !! Spoiler Alert !!
+
+These full walthroughs contain serious spoilers!!
+
 `walkthrough_350.txt` contains player commands and answers, one per line.
 `walkthrough_350_transcript.txt` records a successful run of the patched game,
 including the game's prompts and responses. Entries marked `[Player: ...]`

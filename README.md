@@ -104,6 +104,9 @@ encounters.
 
 ## Known issues in the original and patched fixes
 
+# !! SPOILER ALERT !!
+The discussion of the various patches contain some mile spoilers. Stop reading here if you want to play through the game. 
+
 The `adventure_pdp11\` directory preserves the original source byte-for-byte.
 All fixes described in this section are implemented only in
 `adventure_pdp11_patched\`.
