@@ -146,6 +146,37 @@ values below 45 minutes are still raised to 45. See
 [issue #39](https://github.com/n7jti/adventure/issues/39) and
 `tests\test_adventure_wizard.py`.
 
+## Maze solver (spoilers)
+
+`tools\maze.py` reads the patched `advent.txt` and finds paths through the
+"all different" maze south of the west end of the long hall:
+
+```powershell
+python tools\maze.py                          # long hall to the vending machine
+python tools\maze.py "twisting maze of little" # from a maze room to both ends
+python tools\maze.py 136                      # the same, by room number
+python tools\maze.py --map                    # every maze room and exit
+```
+
+A room can be given as its description or any part that matches only one
+room; case and punctuation are ignored.
+
+Add `--maze alike` for the "all alike" maze, where the pirate hides his
+chest:
+
+```powershell
+python tools\maze.py --maze alike           # hall of mists to chest and brink
+python tools\maze.py --maze alike s e s     # from where those moves leave you
+python tools\maze.py --maze alike 57        # from a room number
+```
+
+Its rooms share descriptions, so give the moves made from the west end of the
+hall of mists, including the move into the maze. A direction with no exit
+leaves you in the same room, as in the game. The tool shows routes back to the
+hall, to the chest and to the brink of the pit. Routes ignore dwarves, the
+pirate and lamp life. Other mazes can be added to the `MAZES` table in the
+script.
+
 ## Sources and references
 
 - Adventure source:
