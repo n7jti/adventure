@@ -69,14 +69,65 @@ subgraph Z3[Below Pit]
 
     P1("Hall of Mists")
     P2("east bank of fissure")
+    P3(west side of fissure
+        diamonds?)
+    P4(west end of hall of mists)
+    P5(east end of long hall)
+    P6(crossover)
+    P7(west end of long hall)
+    P8(dead end)
+    P9(W chamber of HMK
+        coins
+        )
+    P10(hall of mountain king<BR>snake)
+    P11(low N/S passage at hole
+    <br>silver)
+    P12(Y2)
+    P13(S Side Chamber<br>jewelry)
+    P15(Jumble of rocks)
 
     P1 --> |W| P2
+    P1 --> |D| P10
     P2 --> |E| P1
+    P2 --> |W| P3
+    P3 --> |E| P2
+    P3 --> |W| P4
+    P4 --> |W| P5
+    P5 --> |E| P4
+    P5 --> |N| P6
+    P6 --> |S| P7
+    P7 --> |N| P6
+    P6 --> |N| P8
+    P8 --> |S| P6
+    P6 --> |E| P9
+    P9 --> |E| P10
+    P10 --> |N| P11
+    P10 --> |S| P13
+    P10 --> |E| P1
+    P10 --> |W| P2
+    P11 --> |S| P10
+    P11 --> |N| P12
+    P12 --> |S| P11
+    P12 --> |E| P15
+    P13 --> |N| P10
+    P15 --> |U| P1
+    
+
+
+end
+
+subgraph maze1
+direction LR
+
+    M1(maze of twisth little passages, all different.)
+
 end
 
 F1 <-.-> |xyzzy| G3
-P1 --> |U| G6
+P1 --> |U,W| G6
 F6 --> |D| G1
 G6 --> |D| P1
+F1 <-.-> |PLUGH| P12
+P7 --> |S| M1
 
 ```
